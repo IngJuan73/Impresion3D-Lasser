@@ -1,27 +1,54 @@
 import { assetUrl } from './assets'
 
-const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || '')
-  .trim()
-  .replace(/\/+$/, '')
-const SUPABASE_ANON_KEY = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
+function getSupabaseConfig() {
+  const runtime =
+    typeof window !== 'undefined' && window.__ING3D_ENV__ && typeof window.__ING3D_ENV__ === 'object'
+      ? window.__ING3D_ENV__
+      : null
+
+  const url = String(import.meta.env.VITE_SUPABASE_URL || runtime?.supabaseUrl || '')
+    .trim()
+    .replace(/\/+$/, '')
+
+  const key = String(
+    import.meta.env.VITE_SUPABASE_ANON_KEY ||
+      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      runtime?.supabaseAnonKey ||
+      '',
+  ).trim()
+
+  return { url, key }
+}
+
+function isJwtKey(key) {
+  return typeof key === 'string' && key.split('.').length === 3 && key.startsWith('eyJ')
+}
 
 export function isSupabaseConfigured() {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
+  const { url, key } = getSupabaseConfig()
+  return Boolean(url && key && !key.startsWith('sb_secret_'))
 }
 
 function getHeaders(extra = {}) {
-  return {
-    apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+  const { key } = getSupabaseConfig()
+  const headers = {
+    apikey: key,
     'Content-Type': 'application/json',
     ...extra,
   }
+  // Las claves legacy `anon` son JWT y aceptan Authorization: Bearer;
+  // las nuevas `sb_publishable_...` usan solo el header `apikey`.
+  if (isJwtKey(key)) {
+    headers.Authorization = `Bearer ${key}`
+  }
+  return headers
 }
 
 async function restRequest(path, options = {}) {
   if (!isSupabaseConfigured()) return { ok: false, data: null, error: 'Supabase no configurado' }
+  const { url } = getSupabaseConfig()
   try {
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    const response = await fetch(`${url}/rest/v1/${path}`, {
       ...options,
       headers: getHeaders(options.headers),
     })
