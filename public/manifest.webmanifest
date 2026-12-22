@@ -1,0 +1,65 @@
+{
+  "id": "/Ingeniebros3D/",
+  "name": "Ingeniebros 3D — Grabado Láser 360° e Impresión 3D",
+  "short_name": "Ingeniebros 3D",
+  "description": "Tienda oficial y cotizador de termos con grabado láser 360° en acero plata e impresión 3D profesional en México.",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "categories": ["shopping", "business", "design"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Termos Grabado 360°",
+      "short_name": "Termos 360°",
+      "description": "Personaliza termos Owala 32oz y MEWAY 20oz con láser",
+      "url": "./#catalogo-termos",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Catálogo Impresión 3D",
+      "short_name": "Impresión 3D",
+      "description": "Explora maquetas, llaveros, NFC, cosplay y prototipos",
+      "url": "./#impresion-3d",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Panel Admin y Cotizador",
+      "short_name": "Panel Admin",
+      "description": "Abre carpeta de clientes, cotizador y estudio 360°",
+      "url": "./?admin=1",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

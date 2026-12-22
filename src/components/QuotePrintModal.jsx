@@ -1,0 +1,812 @@
+import { useEffect, useState } from 'react'
+import {
+  Check,
+  Copy,
+  Download,
+  Landmark,
+  Loader2,
+  MessageCircle,
+  Printer,
+  Sparkles,
+  UserCheck,
+  X,
+} from 'lucide-react'
+import BrandLogo from './BrandLogo'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import {
+  getEngravingFontMeta,
+  getEngravingPositionLabel,
+  getStatusMeta,
+} from '../data/catalog'
+import {
+  generateQuotePdfFile,
+  shareQuotePdfViaWhatsApp,
+  triggerFileDownload,
+} from '../lib/generateQuotePdf'
+import { copyTextToClipboard } from '../lib/clipboard'
+import {
+  buildWhatsAppQuoteText,
+  calculateItemTotals,
+  formatCleanDesignName,
+  formatMXN,
+  getItemBreakdownLabels,
+  getSummaryRowLabels,
+} from '../lib/pricing'
+
+function formatClabeReadable(rawClabe) {
+  const digits = String(rawClabe || '').replace(/\D/g, '')
+  if (digits.length === 18) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 10)} ${digits.slice(10, 14)} ${digits.slice(14, 18)}`
+  }
+  return rawClabe || ''
+}
+
+function formatUnitsLabel(count) {
+  return `${count} ${count === 1 ? 'pza' : 'pzas'}`
+}
+
+function formatDateLong(dateObj) {
+  return dateObj.toLocaleDateString('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+export default function QuotePrintModal({ order, client, business, onClose }) {
+  const [copied, setCopied] = useState(false)
+  const [copiedClabe, setCopiedClabe] = useState(false)
+  const [includeBankInPdf, setIncludeBankInPdf] = useState(true)
+  const [busyAction, setBusyAction] = useState('') // 'whatsapp' | 'pdf' | ''
+  const [waHint, setWaHint] = useState('')
+
+  useEffect(() => {
+    if (order) {
+      setIncludeBankInPdf(business?.showBankDetailsInQuote !== false)
+    }
+  }, [order, business?.showBankDetailsInQuote])
+
+  useEffect(() => {
+    if (!order) return
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [order, onClose])
+
+  if (!order) return null
+
+  const hasBankInfo = Boolean(business?.bankClabe || business?.bankHolder || business?.bankName)
+  const showBankDetails = includeBankInPdf && hasBankInfo
+
+  const statusMeta = getStatusMeta(order.status)
+  const createdDate = new Date(order.createdAt)
+  const validityDays = Number(business?.quoteValidityDays) || 7
+  const validUntil = new Date(createdDate.getTime() + validityDays * 24 * 60 * 60 * 1000)
+  const isPaidOff = (order.totals?.balanceDue || 0) <= 0
+  const summaryLabels = getSummaryRowLabels(order.items)
+  const suggestedDeposit =
+    order.totals.depositAmount > 0
+      ? order.totals.depositAmount
+      : Math.round((order.totals.total * (Number(business?.defaultDepositPercent) || 50)) / 100)
+
+  const handleCopyClabe = async () => {
+    if (!business?.bankClabe) return
+    const cleanClabe = String(business.bankClabe).replace(/\s+/g, '')
+    const ok = await copyTextToClipboard(cleanClabe)
+    if (ok) {
+      setCopiedClabe(true)
+      setTimeout(() => setCopiedClabe(false), 2000)
+    } else {
+      window.prompt('CLABE interbancaria:', cleanClabe)
+    }
+  }
+
+  const handleCopyWhatsApp = async () => {
+    const text = buildWhatsAppQuoteText(order, client, business)
+    const ok = await copyTextToClipboard(text)
+    if (ok) {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } else {
+      window.prompt('Copia el resumen de cotización:', text)
+    }
+  }
+
+  const handleSendPdfWhatsApp = async () => {
+    setBusyAction('whatsapp')
+    setWaHint('')
+    try {
+      const res = await shareQuotePdfViaWhatsApp({
+        order,
+        client,
+        business,
+        includeBankDetails: includeBankInPdf,
+      })
+      if (res.mode === 'desktop-wa-download' || res.mode === 'desktop-wa-generic') {
+        setWaHint(
+          `PDF descargado (${res.filename}) y WhatsApp abierto con el mensaje listo — solo arrastra el PDF al chat y presiona Enviar.`,
+        )
+      } else if (res.mode === 'native-share') {
+        setWaHint('PDF compartido con éxito.')
+      }
+    } catch (err) {
+      console.error('Error al generar PDF para WhatsApp:', err)
+      window.alert('No se pudo generar el PDF automático. Puedes usar Imprimir / Guardar PDF.')
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handleDownloadDirectPdf = async () => {
+    setBusyAction('pdf')
+    try {
+      const pdfFile = await generateQuotePdfFile({
+        order,
+        client,
+        business,
+        includeBankDetails: includeBankInPdf,
+      })
+      triggerFileDownload(pdfFile)
+    } catch (err) {
+      console.error('Error al descargar PDF:', err)
+      handlePrintPdf()
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handlePrintPdf = () => {
+    const prevTitle = document.title
+    const safeBrand = (business?.name || 'Ingeniebros-3D').replace(/[^a-zA-Z0-9-_]+/g, '-')
+    const safeClient = (client?.name || 'Cliente').replace(/[^a-zA-Z0-9-_]+/g, '-')
+    document.title = `Cotizacion-${safeBrand}-${order.folio}-${safeClient}`
+    window.print()
+    window.setTimeout(() => {
+      document.title = prevTitle
+    }, 600)
+  }
+
+  return (
+    <div className="print-modal-root fixed inset-0 z-50 overflow-y-auto bg-slate-950/88 p-3 sm:p-6 backdrop-blur-md">
+      {/* Barra superior de acciones y opciones de PDF (no se imprime) */}
+      <div className="no-print studio-card animate-fade-up mx-auto mb-4 max-w-[860px] rounded-2xl px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Badge variant="mono">{order.folio}</Badge>
+              <p className="text-sm font-bold text-white">Vista previa PDF de Cotización</p>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Al presionar “Imprimir / Guardar PDF” elige <strong className="text-slate-200">Guardar como PDF</strong> (se nombra automáticamente con el folio y cliente).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="successSolid"
+              size="sm"
+              onClick={handleSendPdfWhatsApp}
+              disabled={Boolean(busyAction)}
+            >
+              {busyAction === 'whatsapp' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <MessageCircle className="h-4 w-4" />
+              )}
+              {busyAction === 'whatsapp' ? 'Preparando PDF...' : 'Enviar PDF por WhatsApp'}
+            </Button>
+
+            <Button
+              size="sm"
+              onClick={handleDownloadDirectPdf}
+              disabled={Boolean(busyAction)}
+            >
+              {busyAction === 'pdf' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Descargar PDF
+            </Button>
+
+            <Button variant="secondary" size="sm" onClick={handleCopyWhatsApp}>
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-400" />
+                  Copiado
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  Mensaje
+                </>
+              )}
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handlePrintPdf}
+              title="Imprimir con el navegador"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimir
+            </Button>
+
+            <Button variant="outline" size="icon-sm" onClick={onClose} aria-label="Cerrar">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        {waHint && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-2 text-xs font-semibold text-emerald-200">
+            <span>{waHint}</span>
+            <button
+              type="button"
+              onClick={() => setWaHint('')}
+              className="text-emerald-300 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Toggle rápido del PDF con Switch shadcn/ui */}
+        {hasBankInfo && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-2.5 text-xs text-slate-300">
+            <Switch
+              id="pdf-bank-switch"
+              checked={includeBankInPdf}
+              onCheckedChange={setIncludeBankInPdf}
+            />
+            <label htmlFor="pdf-bank-switch" className="cursor-pointer font-medium">
+              Incluir Datos Bancarios SPEI en el PDF
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* DOCUMENTO PDF EJECUTIVO — INGENIEBROS 3D */}
+      <article className="print-sheet mx-auto max-w-[860px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl">
+        {/* 1. CABECERA EJECUTIVA OBSIDIANA + ACENTO DORADO */}
+        <header className="bg-slate-950 px-7 py-6 text-white border-b-[3px] border-amber-500">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-4">
+              <BrandLogo className="h-14 w-14 shrink-0 drop-shadow-md" />
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-400">
+                  Cotización Formal · Grabado Láser
+                </p>
+                <h1 className="font-display mt-0.5 text-2xl font-extrabold tracking-tight text-white">
+                  {business?.name || 'Ingeniebros 3D'}
+                </h1>
+                <p className="text-xs text-slate-300">
+                  {business?.tagline || 'Impresión 3D y Grabado Láser Personalizado'}
+                </p>
+                {(business?.phone || business?.email || business?.address) && (
+                  <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                    {business?.phone && <span>WhatsApp: {business.phone}</span>}
+                    {business?.email && <span>{business.email}</span>}
+                    {business?.address && <span>{business.address}</span>}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 sm:min-w-[220px] sm:items-end sm:text-right">
+              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                Folio de Pedido
+              </span>
+              <p className="mt-0.5 font-mono text-2xl font-extrabold tracking-tight text-amber-400">
+                {order.folio}
+              </p>
+              <span className="mt-1.5 inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-100">
+                Estatus: {statusMeta.label}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        {/* 2. BANDA DE METADATOS DEL DOCUMENTO (4 COLUMNAS ALINEADAS) */}
+        <section className="grid grid-cols-2 gap-4 border-b border-slate-200 bg-slate-50 px-7 py-4 sm:grid-cols-4">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Preparado para
+            </p>
+            <p className="mt-0.5 text-xs font-extrabold text-slate-950">
+              {client?.name || 'Cliente general'}
+            </p>
+            {client?.company && (
+              <p className="truncate text-[11px] text-slate-600">{client.company}</p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Contacto
+            </p>
+            <p className="mt-0.5 text-xs font-semibold text-slate-800">{client?.phone || '—'}</p>
+            {client?.email && (
+              <p className="truncate text-[11px] text-slate-500">{client.email}</p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Emisión / Vigencia
+            </p>
+            <p className="mt-0.5 text-xs font-semibold text-slate-800">
+              {formatDateLong(createdDate)}
+            </p>
+            <p className="text-[11px] text-slate-500">Válida al {formatDateLong(validUntil)}</p>
+          </div>
+
+          <div className="sm:text-right">
+            <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Entrega estimada
+            </p>
+            <p className="mt-0.5 text-xs font-extrabold text-slate-950">
+              {order.deliveryDate || 'Por confirmar'}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Volumen: {formatUnitsLabel(order.totals.totalUnits)}
+            </p>
+          </div>
+        </section>
+
+        {/* CUERPO PRINCIPAL DEL DOCUMENTO */}
+        <div className="space-y-6 px-7 py-6">
+          {/* 3. TABLA / PARTIDAS DE TERMOS Y ESPECIFICACIONES */}
+          <section>
+            <div className="mb-3 flex items-center justify-between rounded-lg bg-slate-100 px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">
+              <span>Concepto y Especificaciones de Grabado</span>
+              <span>Desglose e Importe (MXN)</span>
+            </div>
+
+            <div className="space-y-4">
+              {order.items.map((item, idx) => {
+                const calc = calculateItemTotals(item)
+                const fontMeta = getEngravingFontMeta(item.engravingFont)
+                const meta = getItemBreakdownLabels(item)
+                const cleanDesignTitle = formatCleanDesignName(item.engravingDesignName)
+
+                return (
+                  <div
+                    key={item.id}
+                    className="print-avoid-break overflow-hidden rounded-xl border border-slate-200 bg-white"
+                  >
+                    {/* Fila principal del producto */}
+                    <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-[#f3f0ec] p-1.5">
+                        <img
+                          src={item.tumblerImage}
+                          alt={item.tumblerName}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 font-mono text-[10px] font-bold text-white">
+                                {idx + 1}
+                              </span>
+                              <h3 className="text-sm font-extrabold text-slate-950">
+                                {item.tumblerName}
+                              </h3>
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Color: <span className="font-medium text-slate-700">{item.tumblerColor}</span>{' '}
+                              · Cantidad:{' '}
+                              <span className="font-bold text-slate-900">
+                                {formatUnitsLabel(calc.quantity)}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="text-right tabular-nums">
+                            <p className="font-display text-lg font-extrabold text-slate-950">
+                              {formatMXN(calc.lineSubtotal)}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap justify-end gap-x-2 text-[11px] text-slate-500">
+                              <span>
+                                {meta.baseLabel}:{' '}
+                                <strong className="text-slate-700">
+                                  {formatMXN(calc.unitTumblerPrice)}
+                                </strong>
+                              </span>
+                              {item.hasLaserEngraving && calc.unitEngravingPrice > 0 && (
+                                <span>
+                                  + {meta.extraLabel}:{' '}
+                                  <strong className="text-slate-700">
+                                    {formatMXN(calc.unitEngravingPrice)}
+                                  </strong>
+                                </span>
+                              )}
+                              {calc.quantity > 1 && <span>(c/u)</span>}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Panel de Especificaciones de Grabado Láser */}
+                    {item.hasLaserEngraving ? (
+                      <div className="border-t border-slate-200 bg-slate-50/80 px-4 py-3.5 text-xs">
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                            {meta.specTitle}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                              {getEngravingPositionLabel(item.engravingPosition)}
+                            </span>
+                            {meta.cleanDimensions && (
+                              <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {meta.cleanDimensions}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div
+                          className={`grid grid-cols-1 gap-3 ${
+                            meta.hasDesign && meta.hasText ? 'sm:grid-cols-2' : ''
+                          }`}
+                        >
+                          {meta.hasDesign && (
+                            <div className="flex items-center gap-3 rounded-lg border border-slate-200/90 bg-white p-2.5">
+                              {item.engravingDesignImage && (
+                                <img
+                                  src={item.engravingDesignImage}
+                                  alt={cleanDesignTitle || 'Diseño'}
+                                  className="h-12 w-12 shrink-0 rounded-md border border-slate-200 bg-slate-50 object-contain p-1"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                                  {meta.is360 ? 'Diseño 360°' : 'Diseño / Referencia'}
+                                </p>
+                                <p className="truncate text-sm font-extrabold text-slate-950">
+                                  {cleanDesignTitle || 'Diseño personalizado'}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  Acabado acero inoxidable color plata
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          {meta.hasText && (
+                            <div className="flex flex-col justify-center rounded-lg border border-slate-200/90 bg-white px-3 py-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                                  Texto personalizado
+                                </p>
+                                {calc.unitEngravingPrice > 0 && (
+                                  <span className="rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                                    +{formatMXN(calc.unitEngravingPrice)}
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`mt-0.5 ${fontMeta.className} text-base font-bold text-slate-950`}
+                              >
+                                “{item.engravingText}”
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                Tipografía: {fontMeta.label}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {item.engravingNotes && (
+                          <p className="mt-2.5 rounded-lg border border-slate-200/70 bg-white px-3 py-1.5 text-[11px] text-slate-600">
+                            <span className="font-bold text-slate-700">Indicaciones técnicas:</span>{' '}
+                            {item.engravingNotes}
+                          </p>
+                        )}
+
+                        {item.proposal360Image && (
+                          <div className="print-avoid-break mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-white">
+                              <span>Propuesta Visual 360° (4 Vistas)</span>
+                              <span className="text-amber-300">Acero Inoxidable Plata</span>
+                            </div>
+                            <div className="bg-[#ddd7cf] p-1">
+                              <img
+                                src={item.proposal360Image}
+                                alt="Propuesta 360° 4 vistas"
+                                className="block h-auto w-full rounded-md"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      ) : item.itemKind === 'impresion-3d' ? (
+                        <div className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 space-y-1">
+                          <p className="font-bold text-slate-900">{meta.specTitle}</p>
+                          {item.engravingDesignName && (
+                            <p className="text-slate-600">{item.engravingDesignName}</p>
+                          )}
+                          {item.engravingText && (
+                            <p className="text-slate-700">
+                              <span className="font-semibold text-slate-500">Texto / Enlace:</span>{' '}
+                              {item.engravingText}
+                            </p>
+                          )}
+                          {item.engravingNotes && (
+                            <p className="text-slate-600">
+                              <span className="font-semibold text-slate-500">Detalles:</span>{' '}
+                              {item.engravingNotes}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+                          Sin grabado láser — termo liso sin personalización.
+                        </div>
+                      )}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* 4. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI (NO SE PARTE EN DOS PÁGINAS) */}
+          <section className="print-avoid-break grid grid-cols-1 items-start gap-5 border-t border-slate-200 pt-5 md:grid-cols-12">
+            {/* Izquierda: Datos Bancarios SPEI + Condiciones */}
+            <div className="space-y-3.5 md:col-span-7">
+              {showBankDetails && (
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 px-4 py-2.5 text-white">
+                    <div className="flex items-center gap-2">
+                      <Landmark className="h-4 w-4 text-amber-400" />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                        Datos Bancarios · Transferencia SPEI
+                      </span>
+                    </div>
+                    {business?.bankClabe && (
+                      <button
+                        type="button"
+                        onClick={handleCopyClabe}
+                        className="no-print inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
+                      >
+                        {copiedClabe ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            CLABE copiada
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copiar CLABE
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 p-4 text-xs sm:grid-cols-2">
+                    {business?.bankHolder && (
+                      <div className="sm:col-span-2">
+                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                          Titular de la cuenta
+                        </p>
+                        <p className="mt-0.5 text-sm font-extrabold text-slate-950">
+                          {business.bankHolder}
+                        </p>
+                      </div>
+                    )}
+
+                    {business?.bankClabe && (
+                      <div className="sm:col-span-2">
+                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                          CLABE Interbancaria (18 dígitos)
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <p className="inline-block select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-sm font-extrabold tracking-wider text-slate-950">
+                            {String(business.bankClabe).replace(/\s+/g, '')}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleCopyClabe}
+                            className="no-print inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
+                          >
+                            {copiedClabe ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                Copiada
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                Copiar CLABE
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {business?.bankName && (
+                      <div>
+                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                          Institución Bancaria
+                        </p>
+                        <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                          <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
+                          {business.bankName}
+                        </p>
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                        Concepto / Referencia
+                      </p>
+                      <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">
+                        {order.folio}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(order.generalNotes || business?.footerNote) && (
+                <div className="space-y-2 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 text-[11px] text-slate-600">
+                  {order.generalNotes && (
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                        Observaciones del pedido
+                      </p>
+                      <p className="mt-0.5 text-slate-800">{order.generalNotes}</p>
+                    </div>
+                  )}
+                  {business?.footerNote && (
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                        Términos y condiciones
+                      </p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 leading-relaxed text-slate-600">
+                        <li>{business.footerNote}</li>
+                        <li>
+                          Comparte tu comprobante de transferencia indicando el folio{' '}
+                          <strong className="font-mono text-slate-800">{order.folio}</strong>.
+                        </li>
+                        <li>
+                          Vigencia de esta cotización: <strong>{validityDays} días naturales</strong>.
+                        </li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Derecha: Resumen Financiero */}
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white md:col-span-5">
+              <div className="space-y-2.5 p-4 text-xs tabular-nums">
+                <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+                  Resumen de Importes
+                </p>
+
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>
+                    {summaryLabels.baseRowLabel} ({formatUnitsLabel(order.totals.totalUnits)})
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {formatMXN(order.totals.tumblersSubtotal)}
+                  </span>
+                </div>
+
+                {order.totals.engravingSubtotal > 0 && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>
+                      {summaryLabels.extraRowLabel} ({formatUnitsLabel(order.totals.engravedUnits)})
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      {formatMXN(order.totals.engravingSubtotal)}
+                    </span>
+                  </div>
+                )}
+
+                {order.totals.discountAmount > 0 && (
+                  <div className="flex items-center justify-between font-semibold text-emerald-700">
+                    <span>Descuento ({order.totals.combinedDiscountPercent}%)</span>
+                    <span>-{formatMXN(order.totals.discountAmount)}</span>
+                  </div>
+                )}
+
+                {order.includeIva && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>IVA (16%)</span>
+                    <span className="font-bold text-slate-900">
+                      {formatMXN(order.totals.ivaAmount)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between bg-slate-950 px-4 py-3.5 text-white tabular-nums">
+                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-400">
+                  Total MXN
+                </span>
+                <span className="font-display text-2xl font-extrabold tracking-tight">
+                  {formatMXN(order.totals.total)}
+                </span>
+              </div>
+
+              <div className="space-y-1.5 bg-slate-50 px-4 py-3 text-xs tabular-nums">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>
+                    {order.totals.depositAmount > 0
+                      ? 'Anticipo registrado'
+                      : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`}
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {formatMXN(suggestedDeposit)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+                  <span className="font-bold text-slate-700">Saldo al entregar</span>
+                  <span
+                    className={`text-sm font-extrabold ${
+                      isPaidOff ? 'text-emerald-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {isPaidOff ? 'Liquidado ($0.00)' : formatMXN(order.totals.balanceDue)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 5. ATENCIÓN Y COTIZACIÓN REALIZADA POR */}
+          <section className="print-avoid-break flex flex-col justify-between gap-3 rounded-xl border border-slate-200/90 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-950 text-amber-400">
+                <UserCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                  Atención y cotización realizada por
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold text-slate-950">
+                  {business?.preparedBy || 'Ing. Juan Pablo Barajas'}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-left text-[11px] text-slate-500 sm:text-right">
+              <p className="font-bold text-slate-700">{business?.name || 'Ingeniebros 3D'}</p>
+              <p>
+                Documento emitido electrónicamente · Folio{' '}
+                <span className="font-mono font-semibold text-slate-700">{order.folio}</span>
+              </p>
+            </div>
+          </section>
+        </div>
+
+        {/* 6. PIE DE PÁGINA FORMAL */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-7 py-3 text-[10px] text-slate-500">
+          <span>
+            <strong className="font-bold text-slate-700">
+              {business?.name || 'Ingeniebros 3D'}
+            </strong>{' '}
+            · Personalización en Grabado Láser e Impresión 3D
+          </span>
+          <span>Gracias por tu preferencia · {order.folio}</span>
+        </footer>
+      </article>
+    </div>
+  )
+}

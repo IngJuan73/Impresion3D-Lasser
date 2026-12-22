@@ -1,0 +1,1201 @@
+import { getEngravingFontMeta, getEngravingPositionLabel, getStatusMeta } from '../data/catalog'
+import {
+  buildWhatsAppDirectUrl,
+  buildWhatsAppQuoteText,
+  calculateItemTotals,
+  formatCleanDesignName,
+  formatMXN,
+  getItemBreakdownLabels,
+  getSummaryRowLabels,
+} from './pricing'
+
+const PAGE_W_PT = 612 // Carta: 8.5 in * 72 pt
+const PAGE_H_PT = 792 // Carta: 11 in * 72 pt
+const SCALE = 2.2
+const CANVAS_W = Math.round(PAGE_W_PT * SCALE) // 1346 px
+const CANVAS_H = Math.round(PAGE_H_PT * SCALE) // 1742 px
+
+function loadImageSafe(src) {
+  if (!src) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+function formatClabeReadable(rawClabe) {
+  const digits = String(rawClabe || '').replace(/\D/g, '')
+  if (digits.length === 18) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 10)} ${digits.slice(10, 14)} ${digits.slice(14, 18)}`
+  }
+  return rawClabe || ''
+}
+
+function formatUnits(count) {
+  return `${count} ${count === 1 ? 'pza' : 'pzas'}`
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
+}
+
+function drawImageContain(ctx, img, x, y, w, h) {
+  if (!img || !img.width || !img.height) return
+  const ratio = Math.min(w / img.width, h / img.height)
+  const dw = img.width * ratio
+  const dh = img.height * ratio
+  const dx = x + (w - dw) / 2
+  const dy = y + (h - dh) / 2
+  ctx.drawImage(img, dx, dy, dw, dh)
+}
+
+function wrapTextLines(ctx, text, maxWidth) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const lines = []
+  let current = words[0]
+  for (let i = 1; i < words.length; i++) {
+    const test = `${current} ${words[i]}`
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test
+    } else {
+      lines.push(current)
+      current = words[i]
+    }
+  }
+  lines.push(current)
+  return lines
+}
+
+function drawBrandLogoVector(ctx, x, y, size) {
+  ctx.save()
+  ctx.translate(x, y)
+  const s = size / 64
+  ctx.scale(s, s)
+
+  // Base redondeada obsidiana
+  drawRoundedRect(ctx, 2, 2, 60, 60, 15)
+  const bg = ctx.createLinearGradient(6, 4, 58, 60)
+  bg.addColorStop(0, '#172033')
+  bg.addColorStop(1, '#090d16')
+  ctx.fillStyle = bg
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)'
+  ctx.lineWidth = 1.6
+  ctx.stroke()
+
+  // Marco impresora 3D
+  ctx.strokeStyle = '#e2e8f0'
+  ctx.lineWidth = 2.6
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(15, 48)
+  ctx.lineTo(15, 18)
+  ctx.quadraticCurveTo(15, 14, 19, 14)
+  ctx.lineTo(45, 14)
+  ctx.quadraticCurveTo(49, 14, 49, 18)
+  ctx.lineTo(49, 48)
+  ctx.stroke()
+
+  // Cama
+  ctx.beginPath()
+  ctx.moveTo(12, 49.5)
+  ctx.lineTo(52, 49.5)
+  ctx.stroke()
+
+  // Riel + cabezal dorado
+  ctx.strokeStyle = '#64748b'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.moveTo(16.5, 21)
+  ctx.lineTo(47.5, 21)
+  ctx.stroke()
+
+  drawRoundedRect(ctx, 26.5, 16.5, 11, 7, 2)
+  ctx.fillStyle = '#f59e0b'
+  ctx.fill()
+
+  ctx.fillStyle = '#fde68a'
+  ctx.beginPath()
+  ctx.moveTo(29.5, 23.5)
+  ctx.lineTo(34.5, 23.5)
+  ctx.lineTo(32, 27.5)
+  ctx.closePath()
+  ctx.fill()
+
+  // Cubo isométrico 3D
+  ctx.fillStyle = '#f59e0b'
+  ctx.beginPath()
+  ctx.moveTo(32, 30.8)
+  ctx.lineTo(41, 35.6)
+  ctx.lineTo(32, 40.4)
+  ctx.lineTo(23, 35.6)
+  ctx.closePath()
+  ctx.fill()
+
+  ctx.fillStyle = '#cbd5e1'
+  ctx.beginPath()
+  ctx.moveTo(23, 35.6)
+  ctx.lineTo(32, 40.4)
+  ctx.lineTo(32, 48.5)
+  ctx.lineTo(23, 43.8)
+  ctx.closePath()
+  ctx.fill()
+
+  ctx.fillStyle = '#64748b'
+  ctx.beginPath()
+  ctx.moveTo(41, 35.6)
+  ctx.lineTo(32, 40.4)
+  ctx.lineTo(32, 48.5)
+  ctx.lineTo(41, 43.8)
+  ctx.closePath()
+  ctx.fill()
+
+  ctx.restore()
+}
+
+function createBlankPageCanvas() {
+  const c = document.createElement('canvas')
+  c.width = CANVAS_W
+  c.height = CANVAS_H
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
+  return { canvas: c, ctx }
+}
+
+function drawPageFooter(ctx, business, order, pageNum, totalPages) {
+  const footerY = CANVAS_H - 64
+  ctx.fillStyle = '#f8fafc'
+  ctx.fillRect(0, footerY, CANVAS_W, 64)
+  ctx.strokeStyle = '#e2e8f0'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(0, footerY)
+  ctx.lineTo(CANVAS_W, footerY)
+  ctx.stroke()
+
+  ctx.fillStyle = '#64748b'
+  ctx.font = '600 19px Inter, system-ui, sans-serif'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(
+    `${business?.name || 'Ingeniebros 3D'} · Impresión 3D y Grabado Láser Personalizado`,
+    64,
+    footerY + 32,
+  )
+
+  ctx.textAlign = 'right'
+  ctx.fillText(
+    `Folio ${order.folio}${totalPages > 1 ? ` · Página ${pageNum} de ${totalPages}` : ''}`,
+    CANVAS_W - 64,
+    footerY + 32,
+  )
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = dataUrl.split(',')[1] || ''
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+function escapePdfWinAnsi(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
+    .replace(/[^\x20-\x7E]/g, (ch) => {
+      const code = ch.charCodeAt(0)
+      if (code >= 0xa0 && code <= 0xff) {
+        return `\\${code.toString(8).padStart(3, '0')}`
+      }
+      return ''
+    })
+}
+
+/**
+ * Construye la URL funcional que abre la pantalla instantánea de "Copiar CLABE" de Ingeniebros 3D.
+ */
+function buildCopyClabeLinkUrl(business, order) {
+  const cleanClabe = String(business?.bankClabe || '').replace(/\s+/g, '')
+  if (!cleanClabe) return ''
+
+  let base = String(business?.publicUrl || '').trim().replace(/\/+$/, '')
+  if (!base && typeof window !== 'undefined' && window.location?.origin) {
+    const pathname = window.location.pathname.replace(/\/+$/, '')
+    base = `${window.location.origin}${pathname}`
+  }
+  if (!base) return ''
+
+  const params = new URLSearchParams({
+    'copiar-clabe': '1',
+    clabe: cleanClabe,
+    titular: business?.bankHolder || '',
+    banco: business?.bankName || 'Scotiabank',
+    folio: order?.folio || '',
+    monto: String(order?.totals?.total || 0),
+    empresa: business?.name || 'Ingeniebros 3D',
+  })
+  return `${base}/?${params.toString()}`
+}
+
+/**
+ * Empaqueta uno o varios canvas JPEG + capa real de texto seleccionable + botones/enlaces PDF clicables
+ * en un archivo PDF 1.4 100% estándar sin dependencias externas.
+ */
+function buildPdfBytesFromPages(pageEntries) {
+  const encoder = new TextEncoder()
+  const chunks = []
+  let byteLength = 0
+
+  const pushStr = (str) => {
+    const arr = encoder.encode(str)
+    chunks.push(arr)
+    byteLength += arr.length
+  }
+
+  const pushBytes = (arr) => {
+    chunks.push(arr)
+    byteLength += arr.length
+  }
+
+  const offsets = []
+  let nextObjId = 4 // 1=Catalog, 2=Pages, 3=Font Courier
+
+  // Pre-asignar IDs para cada página, su imagen, su stream y sus enlaces clicables
+  const layout = pageEntries.map((entry) => {
+    const imgObj = nextObjId++
+    const contentObj = nextObjId++
+    const annotObjs = (entry.links || []).map((link) => ({
+      id: nextObjId++,
+      link,
+    }))
+    const pageObj = nextObjId++
+    return { entry, imgObj, contentObj, annotObjs, pageObj }
+  })
+
+  const totalObjs = nextObjId - 1
+
+  const markObj = (objNum) => {
+    offsets[objNum] = byteLength
+  }
+
+  // Cabecera PDF 1.4 + marca binaria
+  pushStr('%PDF-1.4\n')
+  pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]))
+
+  const kidsRefs = layout.map((p) => `${p.pageObj} 0 R`)
+
+  markObj(1)
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
+
+  markObj(2)
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kidsRefs.join(' ')}] /Count ${layout.length} >>\nendobj\n`)
+
+  markObj(3)
+  pushStr('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n')
+
+  layout.forEach((p, k) => {
+    const { canvas, textOverlays = [] } = p.entry
+    const jpegUrl = canvas.toDataURL('image/jpeg', 0.92)
+    const jpegBytes = dataUrlToUint8Array(jpegUrl)
+    const imgName = `/Im${k + 1}`
+
+    markObj(p.imgObj)
+    pushStr(
+      `${p.imgObj} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`,
+    )
+    pushBytes(jpegBytes)
+    pushStr('\nendstream\nendobj\n')
+
+    const textCmds = textOverlays
+      .filter((t) => t.text)
+      .map((t) => {
+        const pdfX = (t.x / SCALE).toFixed(2)
+        const pdfY = (PAGE_H_PT - t.y / SCALE).toFixed(2)
+        const fontPt = Math.max(7, t.size / SCALE).toFixed(2)
+        return `BT /F1 ${fontPt} Tf 3 Tr 1 0 0 1 ${pdfX} ${pdfY} Tm (${escapePdfWinAnsi(t.text)}) Tj ET`
+      })
+      .join('\n')
+
+    const contentStream = `q\n${PAGE_W_PT} 0 0 ${PAGE_H_PT} 0 0 cm\n${imgName} Do\nQ\n${textCmds}\n`
+    const contentBytes = encoder.encode(contentStream)
+    markObj(p.contentObj)
+    pushStr(`${p.contentObj} 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`)
+    pushBytes(contentBytes)
+    pushStr('endstream\nendobj\n')
+
+    // Anotaciones de enlaces clicables reales (/Subtype /Link)
+    p.annotObjs.forEach(({ id, link }) => {
+      const x1 = (link.x / SCALE).toFixed(2)
+      const x2 = ((link.x + link.w) / SCALE).toFixed(2)
+      const y2 = (PAGE_H_PT - link.y / SCALE).toFixed(2)
+      const y1 = (PAGE_H_PT - (link.y + link.h) / SCALE).toFixed(2)
+      markObj(id)
+      pushStr(
+        `${id} 0 obj\n<< /Type /Annot /Subtype /Link /Rect [${x1} ${y1} ${x2} ${y2}] /Border [0 0 0] /A << /Type /Action /S /URI /URI (${escapePdfWinAnsi(link.url)}) >> >>\nendobj\n`,
+      )
+    })
+
+    const annotsField =
+      p.annotObjs.length > 0
+        ? ` /Annots [${p.annotObjs.map((a) => `${a.id} 0 R`).join(' ')}]`
+        : ''
+
+    markObj(p.pageObj)
+    pushStr(
+      `${p.pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W_PT} ${PAGE_H_PT}] /Resources << /XObject << ${imgName} ${p.imgObj} 0 R >> /Font << /F1 3 0 R >> >> /Contents ${p.contentObj} 0 R${annotsField} >>\nendobj\n`,
+    )
+  })
+
+  const xrefOffset = byteLength
+  pushStr(`xref\n0 ${totalObjs + 1}\n`)
+  pushStr('0000000000 65535 f \n')
+  for (let i = 1; i <= totalObjs; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`)
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`)
+
+  const out = new Uint8Array(byteLength)
+  let pos = 0
+  for (const part of chunks) {
+    out.set(part, pos)
+    pos += part.length
+  }
+  return out
+}
+
+export function buildQuotePdfFilename(order, client, business) {
+  const safeBrand = (business?.name || 'Ingeniebros-3D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  const safeClient = (client?.name || 'Cliente')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `Cotizacion-${safeBrand}-${order.folio}-${safeClient}.pdf`
+}
+
+/**
+ * Genera el archivo PDF real (objeto File application/pdf) con el diseño ejecutivo de Ingeniebros 3D.
+ */
+export async function generateQuotePdfFile({
+  order,
+  client,
+  business,
+  includeBankDetails = true,
+}) {
+  const padX = 64
+  const contentW = CANVAS_W - padX * 2
+  const maxBodyY = CANVAS_H - 96
+
+  // Precargar imágenes de todos los items
+  const itemAssets = await Promise.all(
+    order.items.map(async (item) => ({
+      tumblerImg: await loadImageSafe(item.tumblerImage),
+      designImg: await loadImageSafe(item.engravingDesignImage),
+      proposalImg: await loadImageSafe(item.proposal360Image),
+    })),
+  )
+
+  const pages = []
+  let current = { ...createBlankPageCanvas(), textOverlays: [], links: [] }
+  pages.push(current)
+  let y = 0
+
+  const addSelectableText = (text, x, baselineY, sizePx) => {
+    if (!text) return
+    current.textOverlays.push({ text: String(text), x, y: baselineY, size: sizePx })
+  }
+
+  const addClickableLink = (x, yTop, w, h, url) => {
+    if (!url) return
+    current.links.push({ x, y: yTop, w, h, url })
+  }
+
+  const ensureSpace = (neededHeight) => {
+    if (y + neededHeight > maxBodyY) {
+      current = { ...createBlankPageCanvas(), textOverlays: [], links: [] }
+      pages.push(current)
+      const { ctx } = current
+      // Encabezado compacto en páginas siguientes
+      ctx.fillStyle = '#090d16'
+      ctx.fillRect(0, 0, CANVAS_W, 92)
+      ctx.fillStyle = '#f59e0b'
+      ctx.fillRect(0, 92, CANVAS_W, 5)
+      drawBrandLogoVector(ctx, padX, 18, 56)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '800 26px "Plus Jakarta Sans", Inter, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(business?.name || 'Ingeniebros 3D', padX + 74, 46)
+      ctx.fillStyle = '#fbbf24'
+      ctx.font = '700 24px "JetBrains Mono", monospace'
+      ctx.textAlign = 'right'
+      ctx.fillText(`Folio ${order.folio}`, CANVAS_W - padX, 46)
+      y = 132
+    }
+  }
+
+  // 1. CABECERA EJECUTIVA OBSIDIANA
+  {
+    const { ctx } = current
+    const headerH = 210
+    ctx.fillStyle = '#090d16'
+    ctx.fillRect(0, 0, CANVAS_W, headerH)
+    ctx.fillStyle = '#f59e0b'
+    ctx.fillRect(0, headerH, CANVAS_W, 7)
+
+    drawBrandLogoVector(ctx, padX, 48, 112)
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = '#fbbf24'
+    ctx.font = '700 18px Inter, sans-serif'
+    ctx.fillText('COTIZACIÓN FORMAL · GRABADO LÁSER', padX + 136, 78)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '800 46px "Plus Jakarta Sans", Inter, sans-serif'
+    ctx.fillText(business?.name || 'Ingeniebros 3D', padX + 136, 128)
+
+    ctx.fillStyle = '#cbd5e1'
+    ctx.font = '500 21px Inter, sans-serif'
+    ctx.fillText(
+      business?.tagline || 'Impresión 3D y Grabado Láser Personalizado',
+      padX + 136,
+      160,
+    )
+
+    // Caja de folio derecha
+    const boxW = 340
+    const boxH = 128
+    const boxX = CANVAS_W - padX - boxW
+    const boxY = 40
+    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 18)
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#94a3b8'
+    ctx.font = '700 17px Inter, sans-serif'
+    ctx.fillText('FOLIO DE PEDIDO', boxX + boxW - 24, boxY + 34)
+
+    ctx.fillStyle = '#fbbf24'
+    ctx.font = '800 38px "JetBrains Mono", monospace'
+    ctx.fillText(order.folio, boxX + boxW - 24, boxY + 80)
+
+    const statusMeta = getStatusMeta(order.status)
+    ctx.fillStyle = '#e2e8f0'
+    ctx.font = '700 17px Inter, sans-serif'
+    ctx.fillText(`ESTATUS: ${statusMeta.label.toUpperCase()}`, boxX + boxW - 24, boxY + 110)
+
+    y = headerH + 7
+  }
+
+  // 2. BANDA DE METADATOS (4 COLUMNAS)
+  {
+    const { ctx } = current
+    const metaH = 114
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillRect(0, y, CANVAS_W, metaH)
+    ctx.strokeStyle = '#e2e8f0'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(0, y + metaH)
+    ctx.lineTo(CANVAS_W, y + metaH)
+    ctx.stroke()
+
+    const createdDate = new Date(order.createdAt)
+    const validityDays = Number(business?.quoteValidityDays) || 7
+    const validUntil = new Date(createdDate.getTime() + validityDays * 24 * 60 * 60 * 1000)
+    const fmtDate = (d) =>
+      d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+
+    const colW = contentW / 4
+    const cols = [
+      {
+        label: 'PREPARADO PARA',
+        value: client?.name || 'Cliente general',
+        sub: client?.company || '',
+        align: 'left',
+      },
+      {
+        label: 'CONTACTO',
+        value: client?.phone || '—',
+        sub: client?.email || '',
+        align: 'left',
+      },
+      {
+        label: 'EMISIÓN / VIGENCIA',
+        value: fmtDate(createdDate),
+        sub: `Válida al ${fmtDate(validUntil)}`,
+        align: 'left',
+      },
+      {
+        label: 'ENTREGA ESTIMADA',
+        value: order.deliveryDate || 'Por confirmar',
+        sub: `Volumen: ${formatUnits(order.totals.totalUnits)}`,
+        align: 'right',
+      },
+    ]
+
+    cols.forEach((col, i) => {
+      const cx = col.align === 'right' ? padX + contentW : padX + i * colW
+      ctx.textAlign = col.align
+      ctx.fillStyle = '#94a3b8'
+      ctx.font = '700 16px Inter, sans-serif'
+      ctx.fillText(col.label, cx, y + 34)
+
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 22px Inter, sans-serif'
+      ctx.fillText(col.value.slice(0, 28), cx, y + 66)
+
+      if (col.sub) {
+        ctx.fillStyle = '#64748b'
+        ctx.font = '500 18px Inter, sans-serif'
+        ctx.fillText(col.sub.slice(0, 32), cx, y + 92)
+      }
+    })
+
+    y += metaH + 34
+  }
+
+  // 3. ENCABEZADO DE PARTIDAS
+  {
+    const { ctx } = current
+    drawRoundedRect(ctx, padX, y, contentW, 46, 10)
+    ctx.fillStyle = '#f1f5f9'
+    ctx.fill()
+
+    ctx.fillStyle = '#475569'
+    ctx.font = '800 17px Inter, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('CONCEPTO Y ESPECIFICACIONES DE GRABADO', padX + 20, y + 23)
+    ctx.textAlign = 'right'
+    ctx.fillText('DESGLOSE E IMPORTE (MXN)', padX + contentW - 20, y + 23)
+    ctx.textBaseline = 'alphabetic'
+    y += 64
+  }
+
+  // 4. TARJETAS DE PARTIDAS
+  for (let idx = 0; idx < order.items.length; idx++) {
+    const item = order.items[idx]
+    const assets = itemAssets[idx]
+    const calc = calculateItemTotals(item)
+    const meta = getItemBreakdownLabels(item)
+    const fontMeta = getEngravingFontMeta(item.engravingFont)
+    const cleanDesign = formatCleanDesignName(item.engravingDesignName)
+
+    const hasProposal = Boolean(assets.proposalImg)
+    const proposalH = hasProposal ? 360 : 0
+    const notesH = item.engravingNotes ? 54 : 0
+    const is3dPrint = item.itemKind === 'impresion-3d'
+    const specH = item.hasLaserEngraving
+      ? 196 + notesH + proposalH
+      : is3dPrint
+        ? 110 + (item.engravingText ? 26 : 0) + (item.engravingNotes ? 26 : 0)
+        : 56
+    const cardH = 148 + specH
+
+    ensureSpace(cardH + 20)
+    const { ctx } = current
+
+    // Contenedor tarjeta
+    drawRoundedRect(ctx, padX, y, contentW, cardH, 18)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.strokeStyle = '#cbd5e1'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    // Miniatura termo
+    drawRoundedRect(ctx, padX + 22, y + 22, 104, 104, 14)
+    ctx.fillStyle = '#f3f0ec'
+    ctx.fill()
+    drawImageContain(ctx, assets.tumblerImg, padX + 30, y + 30, 88, 88)
+
+    // Número + Nombre termo
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#0f172a'
+    ctx.font = '800 26px "Plus Jakarta Sans", Inter, sans-serif'
+    ctx.fillText(`${idx + 1}. ${item.tumblerName}`, padX + 146, y + 58)
+
+    ctx.fillStyle = '#64748b'
+    ctx.font = '500 20px Inter, sans-serif'
+    ctx.fillText(
+      `${item.tumblerColor} · Cantidad: ${formatUnits(calc.quantity)}`,
+      padX + 146,
+      y + 92,
+    )
+
+    // Total partida + desglose derecha
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#0f172a'
+    ctx.font = '800 32px "Plus Jakarta Sans", Inter, sans-serif'
+    ctx.fillText(formatMXN(calc.lineSubtotal), padX + contentW - 26, y + 60)
+
+    const breakdownStr = `${meta.baseLabel}: ${formatMXN(calc.unitTumblerPrice)}${
+      item.hasLaserEngraving && calc.unitEngravingPrice > 0
+        ? ` + ${meta.extraLabel}: ${formatMXN(calc.unitEngravingPrice)}`
+        : ''
+    }${calc.quantity > 1 ? ' (c/u)' : ''}`
+
+    ctx.fillStyle = '#64748b'
+    ctx.font = '600 18px Inter, sans-serif'
+    ctx.fillText(breakdownStr, padX + contentW - 26, y + 92)
+
+    // Separador interno
+    const specY = y + 146
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillRect(padX + 2, specY, contentW - 4, specH - 2)
+    ctx.strokeStyle = '#e2e8f0'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(padX, specY)
+    ctx.lineTo(padX + contentW, specY)
+    ctx.stroke()
+
+    if (item.hasLaserEngraving) {
+      // Encabezado grabado
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 21px Inter, sans-serif'
+      ctx.fillText(`✦  ${meta.specTitle}`, padX + 26, specY + 38)
+
+      const posLabel = getEngravingPositionLabel(item.engravingPosition).toUpperCase()
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#475569'
+      ctx.font = '700 16px Inter, sans-serif'
+      ctx.fillText(
+        `${posLabel}${meta.cleanDimensions ? ` · ${meta.cleanDimensions}` : ''}`,
+        padX + contentW - 26,
+        specY + 38,
+      )
+
+      // 2 subtarjetas: Diseño | Texto personalizado
+      const innerY = specY + 58
+      const innerW = contentW - 52
+      const gap = 22
+      const boxCount = (meta.hasDesign ? 1 : 0) + (meta.hasText ? 1 : 0)
+      const subW = boxCount === 2 ? (innerW - gap) / 2 : innerW
+      const subH = 114
+      let curX = padX + 26
+
+      if (meta.hasDesign) {
+        drawRoundedRect(ctx, curX, innerY, subW, subH, 12)
+        ctx.fillStyle = '#ffffff'
+        ctx.fill()
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        let textX = curX + 20
+        if (assets.designImg) {
+          drawRoundedRect(ctx, curX + 16, innerY + 16, 82, 82, 10)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fill()
+          ctx.strokeStyle = '#e2e8f0'
+          ctx.stroke()
+          drawImageContain(ctx, assets.designImg, curX + 22, innerY + 22, 70, 70)
+          textX = curX + 114
+        }
+
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#94a3b8'
+        ctx.font = '700 15px Inter, sans-serif'
+        ctx.fillText(meta.is360 ? 'DISEÑO 360°' : 'DISEÑO / REFERENCIA', textX, innerY + 34)
+
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 25px "Plus Jakarta Sans", Inter, sans-serif'
+        ctx.fillText((cleanDesign || 'Diseño personalizado').slice(0, 26), textX, innerY + 68)
+
+        ctx.fillStyle = '#64748b'
+        ctx.font = '500 17px Inter, sans-serif'
+        ctx.fillText('Acabado acero inoxidable color plata', textX, innerY + 94)
+
+        curX += subW + gap
+      }
+
+      if (meta.hasText) {
+        drawRoundedRect(ctx, curX, innerY, subW, subH, 12)
+        ctx.fillStyle = '#ffffff'
+        ctx.fill()
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#94a3b8'
+        ctx.font = '700 15px Inter, sans-serif'
+        ctx.fillText('TEXTO PERSONALIZADO', curX + 20, innerY + 34)
+
+        if (calc.unitEngravingPrice > 0) {
+          const pillW = 104
+          drawRoundedRect(ctx, curX + subW - pillW - 16, innerY + 14, pillW, 30, 15)
+          ctx.fillStyle = '#0f172a'
+          ctx.fill()
+          ctx.textAlign = 'center'
+          ctx.fillStyle = '#fde68a'
+          ctx.font = '700 16px "JetBrains Mono", monospace'
+          ctx.fillText(`+${formatMXN(calc.unitEngravingPrice)}`, curX + subW - pillW / 2 - 16, innerY + 34)
+        }
+
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 27px "Plus Jakarta Sans", Inter, sans-serif'
+        ctx.fillText(`“${item.engravingText}”`, curX + 20, innerY + 70)
+
+        ctx.fillStyle = '#64748b'
+        ctx.font = '500 17px Inter, sans-serif'
+        ctx.fillText(`Tipografía: ${fontMeta.label}`, curX + 20, innerY + 96)
+      }
+
+      let afterSubY = innerY + subH + 16
+      if (item.engravingNotes) {
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#475569'
+        ctx.font = '500 17px Inter, sans-serif'
+        ctx.fillText(`Indicaciones: ${item.engravingNotes.slice(0, 92)}`, padX + 26, afterSubY + 18)
+        afterSubY += 46
+      }
+
+      if (hasProposal) {
+        const propW = contentW - 52
+        drawRoundedRect(ctx, padX + 26, afterSubY, propW, 336, 14)
+        ctx.fillStyle = '#ddd7cf'
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.stroke()
+
+        // Barra título propuesta 360°
+        ctx.fillStyle = '#0f172a'
+        ctx.fillRect(padX + 26, afterSubY, propW, 38)
+        ctx.fillStyle = '#ffffff'
+        ctx.font = '700 15px Inter, sans-serif'
+        ctx.textAlign = 'left'
+        ctx.fillText('PROPUESTA VISUAL 360° (FRENTE · IZQUIERDA · REVERSO · DERECHA)', padX + 42, afterSubY + 24)
+        ctx.fillStyle = '#fbbf24'
+        ctx.textAlign = 'right'
+        ctx.fillText('ACERO INOXIDABLE PLATA', padX + 26 + propW - 16, afterSubY + 24)
+
+        drawImageContain(ctx, assets.proposalImg, padX + 34, afterSubY + 44, propW - 16, 284)
+      }
+    } else if (is3dPrint) {
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 20px Inter, sans-serif'
+      ctx.fillText(`✦  ${meta.specTitle}`, padX + 26, specY + 38)
+
+      let cur3dY = specY + 70
+      if (item.engravingDesignName) {
+        ctx.fillStyle = '#475569'
+        ctx.font = '600 18px Inter, sans-serif'
+        ctx.fillText(item.engravingDesignName.slice(0, 92), padX + 26, cur3dY)
+        cur3dY += 28
+      }
+      if (item.engravingText) {
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '700 18px Inter, sans-serif'
+        ctx.fillText(`Texto / Enlace: ${item.engravingText.slice(0, 76)}`, padX + 26, cur3dY)
+        cur3dY += 28
+      }
+      if (item.engravingNotes) {
+        ctx.fillStyle = '#64748b'
+        ctx.font = '500 17px Inter, sans-serif'
+        ctx.fillText(`Detalles: ${item.engravingNotes.slice(0, 88)}`, padX + 26, cur3dY)
+      }
+    } else {
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#64748b'
+      ctx.font = '500 19px Inter, sans-serif'
+      ctx.fillText('Sin grabado láser — termo liso sin personalización.', padX + 26, specY + 34)
+    }
+
+    y += cardH + 24
+  }
+
+  // 5. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI
+  const hasBank =
+    includeBankDetails &&
+    Boolean(business?.bankClabe || business?.bankHolder || business?.bankName)
+  const bottomBlockH = hasBank ? 410 : 280
+  ensureSpace(bottomBlockH + 140)
+
+  {
+    const { ctx } = current
+    const leftW = Math.round(contentW * 0.57)
+    const gap = 28
+    const rightX = padX + leftW + gap
+    const rightW = contentW - leftW - gap
+    let leftY = y
+
+    if (hasBank) {
+      const bankH = 248
+      drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
+      ctx.fillStyle = '#ffffff'
+      ctx.fill()
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      // Barra oscura Datos Bancarios
+      ctx.save()
+      drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
+      ctx.clip()
+      ctx.fillStyle = '#090d16'
+      ctx.fillRect(padX, leftY, leftW, 52)
+      ctx.restore()
+
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#fbbf24'
+      ctx.font = '800 17px Inter, sans-serif'
+      ctx.fillText('DATOS BANCARIOS · TRANSFERENCIA SPEI', padX + 22, leftY + 32)
+
+      // Botón interactivo real "Copiar CLABE" clicable dentro del PDF (/Subtype /Link)
+      const copyUrl = buildCopyClabeLinkUrl(business, order)
+      const btnW = 166
+      const btnH = 30
+      const btnX = padX + leftW - btnW - 14
+      const btnY = leftY + 11
+      drawRoundedRect(ctx, btnX, btnY, btnW, btnH, 8)
+      ctx.fillStyle = '#f59e0b'
+      ctx.fill()
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#090d16'
+      ctx.font = '800 14px Inter, sans-serif'
+      ctx.fillText('COPIAR CLABE ↗', btnX + btnW / 2, btnY + 20)
+      addClickableLink(btnX, btnY, btnW, btnH, copyUrl)
+
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#94a3b8'
+      ctx.font = '700 15px Inter, sans-serif'
+      ctx.fillText('TITULAR DE LA CUENTA', padX + 22, leftY + 84)
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 23px Inter, sans-serif'
+      ctx.fillText(business.bankHolder || '', padX + 22, leftY + 112)
+      addSelectableText(business.bankHolder, padX + 22, leftY + 112, 22)
+
+      ctx.fillStyle = '#94a3b8'
+      ctx.font = '700 15px Inter, sans-serif'
+      ctx.fillText('CLABE INTERBANCARIA (18 DÍGITOS — TOCA O HAZ CLIC PARA COPIAR)', padX + 22, leftY + 146)
+
+      const cleanClabeDigits = String(business.bankClabe || '').replace(/\s+/g, '')
+      drawRoundedRect(ctx, padX + 22, leftY + 156, leftW - 44, 44, 10)
+      ctx.fillStyle = '#f8fafc'
+      ctx.fill()
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.stroke()
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 25px "JetBrains Mono", monospace'
+      ctx.fillText(cleanClabeDigits, padX + 36, leftY + 186)
+      // Capa seleccionable de los 18 dígitos sin espacios + enlace clicable en toda la caja de la CLABE
+      addSelectableText(cleanClabeDigits, padX + 36, leftY + 186, 25)
+      addClickableLink(padX + 22, leftY + 156, leftW - 44, 44, copyUrl)
+
+      ctx.fillStyle = '#dc2626'
+      ctx.beginPath()
+      ctx.arc(padX + 30, leftY + 224, 6, 0, Math.PI * 2)
+      ctx.fill()
+
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 20px Inter, sans-serif'
+      ctx.fillText(business.bankName || 'Scotiabank', padX + 46, leftY + 230)
+      addSelectableText(business.bankName || 'Scotiabank', padX + 46, leftY + 230, 19)
+
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#64748b'
+      ctx.font = '600 18px Inter, sans-serif'
+      ctx.fillText(`Referencia: ${order.folio}`, padX + leftW - 22, leftY + 230)
+      addSelectableText(order.folio, padX + leftW - 140, leftY + 230, 18)
+
+      leftY += bankH + 18
+    }
+
+    // Condiciones comerciales
+    const condLines = wrapTextLines(
+      ctx,
+      business?.footerNote ||
+        'Para iniciar producción se requiere 50% de anticipo y aprobación previa del diseño.',
+      leftW - 44,
+    )
+    const condH = 54 + condLines.length * 26
+    drawRoundedRect(ctx, padX, leftY, leftW, condH, 14)
+    ctx.fillStyle = '#f8fafc'
+    ctx.fill()
+    ctx.strokeStyle = '#e2e8f0'
+    ctx.stroke()
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#64748b'
+    ctx.font = '800 15px Inter, sans-serif'
+    ctx.fillText('CONDICIONES COMERCIALES', padX + 22, leftY + 30)
+
+    ctx.fillStyle = '#475569'
+    ctx.font = '500 17px Inter, sans-serif'
+    condLines.forEach((line, i) => {
+      ctx.fillText(line, padX + 22, leftY + 58 + i * 26)
+    })
+
+    // Columna derecha: Resumen Financiero
+    const summaryLabels = getSummaryRowLabels(order.items)
+    const rows = [
+      {
+        label: `${summaryLabels.baseRowLabel} (${formatUnits(order.totals.totalUnits)})`,
+        val: formatMXN(order.totals.tumblersSubtotal),
+        color: '#0f172a',
+      },
+    ]
+    if (order.totals.engravingSubtotal > 0) {
+      rows.push({
+        label: `${summaryLabels.extraRowLabel} (${formatUnits(order.totals.engravedUnits)})`,
+        val: formatMXN(order.totals.engravingSubtotal),
+        color: '#0f172a',
+      })
+    }
+    if (order.totals.discountAmount > 0) {
+      rows.push({
+        label: `Descuento (${order.totals.combinedDiscountPercent}%)`,
+        val: `-${formatMXN(order.totals.discountAmount)}`,
+        color: '#047857',
+      })
+    }
+    if (order.includeIva) {
+      rows.push({
+        label: 'IVA (16%)',
+        val: formatMXN(order.totals.ivaAmount),
+        color: '#0f172a',
+      })
+    }
+
+    const topRowsH = 58 + rows.length * 38
+    const totalBandH = 74
+    const depositBoxH = 96
+    const rightCardH = topRowsH + totalBandH + depositBoxH
+
+    drawRoundedRect(ctx, rightX, y, rightW, rightCardH, 16)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.strokeStyle = '#cbd5e1'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#94a3b8'
+    ctx.font = '800 15px Inter, sans-serif'
+    ctx.fillText('RESUMEN DE IMPORTES', rightX + 22, y + 32)
+
+    rows.forEach((r, i) => {
+      const ry = y + 72 + i * 38
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#475569'
+      ctx.font = '500 20px Inter, sans-serif'
+      ctx.fillText(r.label, rightX + 22, ry)
+
+      ctx.textAlign = 'right'
+      ctx.fillStyle = r.color
+      ctx.font = '700 21px "JetBrains Mono", monospace'
+      ctx.fillText(r.val, rightX + rightW - 22, ry)
+    })
+
+    // Franja TOTAL MXN
+    const bandY = y + topRowsH
+    ctx.fillStyle = '#090d16'
+    ctx.fillRect(rightX + 1, bandY, rightW - 2, totalBandH)
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#fbbf24'
+    ctx.font = '800 20px Inter, sans-serif'
+    ctx.fillText('TOTAL MXN', rightX + 22, bandY + 45)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '800 36px "Plus Jakarta Sans", Inter, sans-serif'
+    ctx.fillText(formatMXN(order.totals.total), rightX + rightW - 22, bandY + 48)
+
+    // Anticipo y saldo
+    const depY = bandY + totalBandH
+    const suggestedDeposit =
+      order.totals.depositAmount > 0
+        ? order.totals.depositAmount
+        : Math.round((order.totals.total * (Number(business?.defaultDepositPercent) || 50)) / 100)
+    const isPaidOff = (order.totals.balanceDue || 0) <= 0
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#475569'
+    ctx.font = '600 18px Inter, sans-serif'
+    ctx.fillText(
+      order.totals.depositAmount > 0
+        ? 'Anticipo registrado'
+        : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`,
+      rightX + 22,
+      depY + 34,
+    )
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#0f172a'
+    ctx.font = '700 20px "JetBrains Mono", monospace'
+    ctx.fillText(formatMXN(suggestedDeposit), rightX + rightW - 22, depY + 34)
+
+    ctx.strokeStyle = '#e2e8f0'
+    ctx.beginPath()
+    ctx.moveTo(rightX + 22, depY + 52)
+    ctx.lineTo(rightX + rightW - 22, depY + 52)
+    ctx.stroke()
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#334155'
+    ctx.font = '800 19px Inter, sans-serif'
+    ctx.fillText('Saldo al entregar', rightX + 22, depY + 80)
+    ctx.textAlign = 'right'
+    ctx.fillStyle = isPaidOff ? '#047857' : '#b45309'
+    ctx.font = '800 22px "JetBrains Mono", monospace'
+    ctx.fillText(
+      isPaidOff ? 'Liquidado ($0.00)' : formatMXN(order.totals.balanceDue),
+      rightX + rightW - 22,
+      depY + 80,
+    )
+
+    y = Math.max(leftY + condH, y + rightCardH) + 26
+  }
+
+  // 6. ATENCIÓN Y COTIZACIÓN REALIZADA POR ING. JUAN PABLO BARAJAS
+  ensureSpace(108)
+  {
+    const { ctx } = current
+    const barH = 92
+    drawRoundedRect(ctx, padX, y, contentW, barH, 16)
+    ctx.fillStyle = '#f8fafc'
+    ctx.fill()
+    ctx.strokeStyle = '#cbd5e1'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#64748b'
+    ctx.font = '700 16px Inter, sans-serif'
+    ctx.fillText('ATENCIÓN Y COTIZACIÓN REALIZADA POR', padX + 26, y + 36)
+
+    ctx.fillStyle = '#0f172a'
+    ctx.font = '800 25px "Plus Jakarta Sans", Inter, sans-serif'
+    ctx.fillText(business?.preparedBy || 'Ing. Juan Pablo Barajas', padX + 26, y + 70)
+
+    ctx.textAlign = 'right'
+    ctx.fillStyle = '#334155'
+    ctx.font = '800 20px Inter, sans-serif'
+    ctx.fillText(business?.name || 'Ingeniebros 3D', padX + contentW - 26, y + 40)
+
+    ctx.fillStyle = '#64748b'
+    ctx.font = '500 17px Inter, sans-serif'
+    ctx.fillText(
+      `Documento emitido electrónicamente · Folio ${order.folio}`,
+      padX + contentW - 26,
+      y + 68,
+    )
+  }
+
+  // Dibujar pie de página en todas las páginas
+  pages.forEach((p, idx) => {
+    drawPageFooter(p.ctx, business, order, idx + 1, pages.length)
+  })
+
+  const pdfBytes = buildPdfBytesFromPages(pages)
+  const filename = buildQuotePdfFilename(order, client, business)
+  return new File([pdfBytes], filename, { type: 'application/pdf' })
+}
+
+export function triggerFileDownload(file) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+}
+
+/**
+ * Envía la cotización en PDF por WhatsApp con el mensaje corto y amable:
+ * - En celular (iOS/Android con Web Share API): abre el menú nativo con el PDF ya adjunto + mensaje.
+ * - En computadora: descarga automáticamente el PDF listo para soltar y abre WhatsApp directo al cliente con el mensaje corto.
+ */
+export async function shareQuotePdfViaWhatsApp({
+  order,
+  client,
+  business,
+  includeBankDetails = true,
+}) {
+  const pdfFile = await generateQuotePdfFile({
+    order,
+    client,
+    business,
+    includeBankDetails,
+  })
+  const shortMessage = buildWhatsAppQuoteText(order, client, business)
+
+  // 1. En dispositivos móviles que soportan compartir archivos directamente (iPhone / Android)
+  const isTouchMobile =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+
+  if (
+    isTouchMobile &&
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [pdfFile] })
+  ) {
+    try {
+      await navigator.share({
+        files: [pdfFile],
+        title: `Cotización ${order.folio} — ${business?.name || 'Ingeniebros 3D'}`,
+        text: shortMessage,
+      })
+      return { mode: 'native-share', filename: pdfFile.name }
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        return { mode: 'cancelled', filename: pdfFile.name }
+      }
+    }
+  }
+
+  // 2. En escritorio (o si el navegador no soporta Web Share con archivos):
+  // Descargar el PDF real automáticamente + abrir WhatsApp con el mensaje corto listo
+  triggerFileDownload(pdfFile)
+
+  try {
+    await navigator.clipboard.writeText(shortMessage)
+  } catch {
+    // ignorar si no hay permiso de portapapeles
+  }
+
+  const waUrl = buildWhatsAppDirectUrl(client?.phone, shortMessage)
+  if (waUrl) {
+    window.open(waUrl, '_blank', 'noopener,noreferrer')
+    return { mode: 'desktop-wa-download', filename: pdfFile.name }
+  }
+
+  // Si el cliente no tiene teléfono guardado, abrir WhatsApp genérico con el mensaje prellenado
+  window.open(
+    `https://wa.me/?text=${encodeURIComponent(shortMessage)}`,
+    '_blank',
+    'noopener,noreferrer',
+  )
+  return { mode: 'desktop-wa-generic', filename: pdfFile.name }
+}

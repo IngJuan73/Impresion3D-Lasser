@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://inventa-sys.com/Ingeniebros3D/sitemap.xml
