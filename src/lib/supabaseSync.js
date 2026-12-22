@@ -1,4 +1,5 @@
 import { assetUrl } from './assets'
+import { getTumblerColorZone } from '../data/catalog'
 
 function getSupabaseConfig() {
   const runtime =
@@ -186,6 +187,7 @@ export async function fetchCloudState() {
         Array.isArray(settingsRow?.tumblers_json) && settingsRow.tumblers_json.length > 0
           ? settingsRow.tumblers_json.map((t) => ({
               ...t,
+              colorZone: getTumblerColorZone(t.id),
               image: t.image ? assetUrl(t.image) : t.image,
               studioImage: t.studioImage ? assetUrl(t.studioImage) : t.studioImage,
             }))

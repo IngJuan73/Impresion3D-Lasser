@@ -273,12 +273,15 @@ export function getTumblerColorMeta(tumbler, colorIdOrName) {
 }
 
 export function getTumblerColorZone(tumblerOrId) {
+  const id = typeof tumblerOrId === 'string' ? tumblerOrId : tumblerOrId?.id
+  const def = DEFAULT_TUMBLERS.find((t) => t.id === id)
+  if (def?.colorZone) {
+    return def.colorZone
+  }
   if (tumblerOrId && typeof tumblerOrId === 'object' && tumblerOrId.colorZone) {
     return tumblerOrId.colorZone
   }
-  const id = typeof tumblerOrId === 'string' ? tumblerOrId : tumblerOrId?.id
-  const def = DEFAULT_TUMBLERS.find((t) => t.id === id)
-  return def?.colorZone || { yStart: 0.25, yEnd: 0.94, maxLum: 120 }
+  return { yStart: 0.25, yEnd: 0.94, maxLum: 120 }
 }
 
 export function isDefaultBlackColor(colorHex) {

@@ -172,6 +172,8 @@ export function loadStore() {
             const merged = def ? { ...def, ...t } : t
             return {
               ...merged,
+              colorZone: def?.colorZone || merged.colorZone,
+              cylinder360: def?.cylinder360 || merged.cylinder360,
               image: assetUrl(merged.image || def?.image || ''),
               studioImage: assetUrl(merged.studioImage || def?.studioImage || merged.image || ''),
             }
