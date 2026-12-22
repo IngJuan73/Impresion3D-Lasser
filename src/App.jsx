@@ -6,11 +6,13 @@ import {
   CloudOff,
   FilePlus2,
   FolderOpen,
+  LogOut,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Store,
 } from 'lucide-react'
+import AdminLoginView from './components/AdminLoginView'
 import BrandLogo from './components/BrandLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,6 +29,7 @@ import OrdersListView from './components/OrdersListView'
 import PaymentModal from './components/PaymentModal'
 import QuotePrintModal from './components/QuotePrintModal'
 import StorefrontView from './components/StorefrontView'
+import { clearAdminSession, getAdminSession } from './lib/adminAuth'
 import { calculateQuoteTotals, generateOrderFolio } from './lib/pricing'
 import {
   createId,
@@ -78,6 +81,7 @@ export default function App() {
 
 function StudioApp({ initialMode = 'store' }) {
   const [appMode, setAppMode] = useState(initialMode) // 'store' | 'admin'
+  const [adminSession, setAdminSession] = useState(() => getAdminSession())
   const [store, setStore] = useState(() => loadStore())
   const [cartItems, setCartItems] = useState(() => loadCart())
   const [cartOpen, setCartOpen] = useState(false)
@@ -185,9 +189,11 @@ function StudioApp({ initialMode = 'store' }) {
     const brand = store.business?.name || 'Ingeniebros 3D'
     document.title =
       appMode === 'admin'
-        ? `Panel Admin | ${brand} — Clientes, Cotizador y Pedidos`
+        ? adminSession
+          ? `Panel Admin | ${brand} — Clientes, Cotizador y Pedidos`
+          : `Acceso Admin | ${brand}`
         : `${brand} | Termos con Grabado Láser 360° e Impresión 3D en México`
-  }, [appMode, store.business?.name])
+  }, [appMode, adminSession, store.business?.name])
 
   useEffect(() => {
     try {
@@ -612,7 +618,7 @@ function StudioApp({ initialMode = 'store' }) {
           volumeTiers={store.volumeTiers}
           business={store.business}
           cartCount={cartUnitsCount}
-          activeOrdersCount={activeOrdersCount}
+          activeOrdersCount={adminSession ? activeOrdersCount : 0}
           onAddToCart={handleAddToCart}
           onOpenCart={() => setCartOpen(true)}
           onOpenAdmin={() => {
@@ -657,6 +663,31 @@ function StudioApp({ initialMode = 'store' }) {
                 Ver carrito ({cartUnitsCount})
               </button>
             )}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  if (appMode === 'admin' && !adminSession) {
+    return (
+      <>
+        <AdminLoginView
+          businessName={store.business?.name || 'Ingeniebros 3D'}
+          onSuccess={(session) => {
+            setAdminSession(session)
+            showToast(`Bienvenido, ${session?.username || 'ingenierojuan'}.`)
+          }}
+          onBackToStore={() => {
+            setAppMode('store')
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
+        />
+
+        {toast && (
+          <div className="no-print animate-fade-up fixed right-4 bottom-6 z-50 inline-flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-slate-900/95 px-4 py-3 text-sm font-semibold text-amber-200 shadow-2xl backdrop-blur-xl">
+            <CheckCircle2 className="h-4 w-4 text-amber-400" />
+            <span>{toast}</span>
           </div>
         )}
       </>
@@ -760,6 +791,21 @@ function StudioApp({ initialMode = 'store' }) {
             >
               <Store className="h-3.5 w-3.5 text-amber-400" />
               <span>Ver Tienda</span>
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                clearAdminSession()
+                setAdminSession(null)
+                showToast('Sesión de administrador cerrada.')
+              }}
+              title={`Cerrar sesión (${adminSession?.username || 'ingenierojuan'})`}
+              className="text-slate-300 hover:bg-rose-500/15 hover:text-rose-200"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Salir</span>
             </Button>
           </div>
         </div>
