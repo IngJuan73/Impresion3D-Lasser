@@ -81,16 +81,138 @@ function isNeutralBlackHex(hex) {
   return !clean || clean === '#181a1f' || clean === '#000000' || clean === '#111111'
 }
 
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v))
+}
+
+function rgbToHsl(r, g, b) {
+  const rn = r / 255
+  const gn = g / 255
+  const bn = b / 255
+  const max = Math.max(rn, gn, bn)
+  const min = Math.min(rn, gn, bn)
+  const d = max - min
+  let h = 0
+  const l = (max + min) / 2
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
+
+  if (d !== 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6
+    else if (max === gn) h = (bn - rn) / d + 2
+    else h = (rn - gn) / d + 4
+    h = (h * 60 + 360) % 360
+  }
+  return [h, s, l]
+}
+
+function hslToRgb(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let r1 = 0
+  let g1 = 0
+  let b1 = 0
+  if (h < 60) [r1, g1, b1] = [c, x, 0]
+  else if (h < 120) [r1, g1, b1] = [x, c, 0]
+  else if (h < 180) [r1, g1, b1] = [0, c, x]
+  else if (h < 240) [r1, g1, b1] = [0, x, c]
+  else if (h < 300) [r1, g1, b1] = [x, 0, c]
+  else [r1, g1, b1] = [c, 0, x]
+
+  return [
+    Math.round(clamp01(r1 + m) * 255),
+    Math.round(clamp01(g1 + m) * 255),
+    Math.round(clamp01(b1 + m) * 255),
+  ]
+}
+
 /**
- * Recolorea de forma realista el cuerpo recubierto en polvo de un termo negro
- * conservando iluminación cilíndrica 3D, textura mate, tapas y aros de acero plata.
+ * Construye una paleta coordinada multi-tono estilo Owala a partir del color elegido
+ * para que tapa, agarradera, botón, cuello roscado y cuerpo se distingan claramente.
  */
-export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null) {
+function buildMultiTonePalette(rgb) {
+  const [h, s, l] = rgbToHsl(rgb[0], rgb[1], rgb[2])
+  const isVeryLight = l > 0.8
+  const isNearGray = s < 0.08
+
+  const body = rgb
+  // Cúpula principal de la tapa: tono pastel más claro y suave que el cuerpo
+  const dome = hslToRgb(
+    (h + 4) % 360,
+    isNearGray ? s : clamp01(s * 0.92),
+    isVeryLight ? clamp01(l - 0.1) : clamp01(l + 0.09),
+  )
+  // Cuello roscado ("owala"): tono medio más profundo que separa tapa y cuerpo
+  const collar = hslToRgb(
+    (h - 4 + 360) % 360,
+    isNearGray ? s : clamp01(s * 1.02),
+    isVeryLight ? clamp01(l - 0.2) : clamp01(l - 0.13),
+  )
+  // Tapa superior abatible / boquilla: tono medio-vibrante distinguible de la cúpula
+  const spout = hslToRgb(
+    (h - 8 + 360) % 360,
+    isNearGray ? 0.06 : clamp01(s * 1.08 + 0.03),
+    isVeryLight ? 0.72 : clamp01(l - 0.08),
+  )
+  // Agarradera (carry loop): acento más profundo y elegante que resalta sobre la tapa
+  const loop = hslToRgb(
+    (h - 12 + 360) % 360,
+    isNearGray ? 0.08 : clamp01(s * 1.06 + 0.04),
+    isVeryLight ? 0.56 : clamp01(l - 0.24),
+  )
+  // Botón lateral de apertura: acento contrastante limpio
+  const button = hslToRgb(
+    (h + 12) % 360,
+    isNearGray ? 0.04 : clamp01(s * 0.72),
+    l > 0.68 ? clamp01(l - 0.28) : clamp01(l + 0.22),
+  )
+
+  return { body, dome, collar, spout, loop, button }
+}
+
+/**
+ * Clasifica cada píxel del termo Owala FreeSip en su pieza física correspondiente
+ * (boquilla, agarradera, botón, cúpula, cuello roscado o cuerpo) respetando flipX en vistas 360°.
+ */
+function classifyOwalaPart(nx, ny, isFlipped = false) {
+  if (ny >= 0.241) return 'body'
+  if (ny >= 0.197) return 'collar'
+
+  const mx = isFlipped ? 1 - nx : nx
+
+  // Botón lateral de apertura (rectángulo bajo el extremo derecho de la agarradera)
+  if (mx >= 0.585 && mx <= 0.642 && ny >= 0.166 && ny <= 0.194) {
+    return 'button'
+  }
+
+  // Agarradera curva diagonal (carry loop) cruzando sobre la tapa
+  if (mx >= 0.4 && mx <= 0.656) {
+    const t = clamp01((mx - 0.4) / 0.256)
+    const loopCenterY = 0.088 + 0.07 * Math.pow(t, 1.18)
+    const halfBand = 0.014 + 0.008 * t
+    if (Math.abs(ny - loopCenterY) <= halfBand) {
+      return 'loop'
+    }
+    // Tapa superior abatible (boquilla) encima del arco de la agarradera
+    if (ny < loopCenterY - halfBand) {
+      return 'spout'
+    }
+  } else if (ny < 0.092) {
+    return 'spout'
+  }
+
+  return 'dome'
+}
+
+/**
+ * Recolorea de forma realista el cuerpo (y tapa multi-tono en Owala) de un termo negro
+ * conservando iluminación cilíndrica 3D, textura mate, costuras entre piezas y aros plata.
+ */
+export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null, isFlipped = false) {
   if (!sourceCanvas || isNeutralBlackHex(colorHex)) return sourceCanvas
   const rgb = parseHexToRgb(colorHex)
   if (!rgb) return sourceCanvas
 
-  const [tr, tg, tb] = rgb
   const w = sourceCanvas.width
   const h = sourceCanvas.height
   const canvas = document.createElement('canvas')
@@ -102,15 +224,15 @@ export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null) {
   const imgData = ctx.getImageData(0, 0, w, h)
   const data = imgData.data
 
-  const yStartRatio = colorZone?.yStart ?? 0.24
+  const multiToneLid = Boolean(colorZone?.multiToneLid)
+  const yStartRatio = colorZone?.yStart ?? (multiToneLid ? 0.045 : 0.24)
   const yEndRatio = colorZone?.yEnd ?? 0.945
-  const maxLum = colorZone?.maxLum ?? 118
+  const maxLum = colorZone?.maxLum ?? (multiToneLid ? 145 : 118)
   const yStart = h * yStartRatio
   const yEnd = h * yEndRatio
-  const featherY = Math.max(4, h * 0.014)
+  const featherY = Math.max(4, h * 0.012)
 
-  const targetLum = 0.299 * tr + 0.587 * tg + 0.114 * tb
-  const isLightTarget = targetLum > 175
+  const palette = buildMultiTonePalette(rgb)
 
   for (let y = 0; y < h; y++) {
     if (y < yStart - featherY || y > yEnd + featherY) continue
@@ -123,6 +245,8 @@ export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null) {
     }
     if (yWeight <= 0) continue
 
+    const ny = y / h
+
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
       const alpha = data[i + 3]
@@ -134,17 +258,37 @@ export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null) {
       const lum = 0.299 * r + 0.587 * g + 0.114 * b
 
       // Preservar bordes/aros metálicos plata brillantes y reflejos de tapa transparente
-      if (lum > maxLum + 24) continue
-      const lumWeight = lum <= maxLum - 12 ? 1 : Math.max(0, 1 - (lum - (maxLum - 12)) / 36)
+      if (lum > maxLum + 26) continue
+      const lumWeight = lum <= maxLum - 12 ? 1 : Math.max(0, 1 - (lum - (maxLum - 12)) / 38)
       const weight = yWeight * lumWeight
       if (weight <= 0.01) continue
 
+      const part = multiToneLid ? classifyOwalaPart(x / w, ny, isFlipped) : 'body'
+      const [tr, tg, tb] = palette[part] || palette.body
+
+      const targetLum = 0.299 * tr + 0.587 * tg + 0.114 * tb
+      const isLightTarget = targetLum > 175
+
       // Normalizar sombreado cilíndrico original del termo negro (sombras ~14, brillo ~86)
-      const t = Math.max(0, Math.min(1, (lum - 14) / 72))
-      const lightFactor = isLightTarget
-        ? 0.56 + 0.52 * Math.pow(t, 0.78)
-        : 0.4 + 0.72 * Math.pow(t, 0.82)
-      const spec = Math.pow(t, 3.0) * (isLightTarget ? 28 : 42)
+      // Preserva las líneas oscuras de costura entre tapa, agarradera, cuello y cuerpo
+      const t = clamp01((lum - 14) / 72)
+      const isCrease = lum < 23 && ny < 0.255
+      const creaseMul = isCrease ? 0.62 : 1.0
+
+      const baseMin = isLightTarget ? 0.56 : 0.4
+      const baseSpan = isLightTarget ? 0.5 : 0.72
+      const lightFactor = (baseMin + baseSpan * Math.pow(t, 0.8)) * creaseMul
+
+      // La agarradera y la boquilla tienen acabado plástico más satinado/brillante que el cuerpo mate
+      const specStrength =
+        part === 'loop' || part === 'spout'
+          ? 54
+          : part === 'dome' || part === 'button'
+            ? 44
+            : isLightTarget
+              ? 26
+              : 38
+      const spec = Math.pow(t, 2.9) * specStrength * creaseMul
 
       const nr = Math.max(0, Math.min(255, tr * lightFactor + spec))
       const ng = Math.max(0, Math.min(255, tg * lightFactor + spec))
@@ -168,7 +312,7 @@ export async function renderColoredTumblerDataUrl(src, colorHex, colorZone = nul
   if (!src) return ''
   if (isNeutralBlackHex(colorHex)) return src
 
-  const cacheKey = `${src}::${String(colorHex).trim().toLowerCase()}::${colorZone?.yStart ?? ''}-${colorZone?.yEnd ?? ''}`
+  const cacheKey = `v2::${src}::${String(colorHex).trim().toLowerCase()}::${colorZone?.multiToneLid ? 'mt' : 'std'}::${colorZone?.yStart ?? ''}-${colorZone?.yEnd ?? ''}`
   if (tintedTumblerCache.has(cacheKey)) {
     return tintedTumblerCache.get(cacheKey)
   }
@@ -177,7 +321,7 @@ export async function renderColoredTumblerDataUrl(src, colorHex, colorZone = nul
   if (!img) return src
 
   const clean = createCleanBottleCanvas(img, false)
-  const tinted = tintBottleCanvas(clean, colorHex, colorZone)
+  const tinted = tintBottleCanvas(clean, colorHex, colorZone, false)
   const dataUrl = tinted.toDataURL('image/png')
   tintedTumblerCache.set(cacheKey, dataUrl)
   return dataUrl
@@ -706,8 +850,8 @@ export async function render360ProposalSheet({
   const cleanFlippedBase = createCleanBottleCanvas(bottleImg, true)
   const activeColorHex = config?.tumblerColorHex || ''
   const colorZone = getTumblerColorZone(tumbler)
-  const cleanNormal = tintBottleCanvas(cleanNormalBase, activeColorHex, colorZone)
-  const cleanFlipped = tintBottleCanvas(cleanFlippedBase, activeColorHex, colorZone)
+  const cleanNormal = tintBottleCanvas(cleanNormalBase, activeColorHex, colorZone, false)
+  const cleanFlipped = tintBottleCanvas(cleanFlippedBase, activeColorHex, colorZone, true)
 
   const colCount = 4
   const padX = width * 0.035

@@ -61,7 +61,7 @@ export const DEFAULT_TUMBLERS = [
     image: assetUrl('/images/termos/owala-freesip-32oz-very-very-dark.png'),
     studioImage: assetUrl('/images/termos/owala-freesip-32oz-very-very-dark.png'),
     asymmetricLid: true,
-    colorZone: { yStart: 0.238, yEnd: 0.945, maxLum: 122 },
+    colorZone: { yStart: 0.045, yEnd: 0.945, maxLum: 145, multiToneLid: true },
     defaultColorId: 'negro',
     basePrice: 850,
     cost: 580,
