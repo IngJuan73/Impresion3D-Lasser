@@ -254,11 +254,15 @@ export function buildWhatsAppQuoteText(order, client, business) {
     .map((item) => {
       const qty = Math.max(1, Number(item.quantity) || 1)
       const shortModel = String(item.tumblerName || 'Termo').split('(')[0].trim()
+      const colorPart =
+        item.itemKind !== 'impresion-3d' && item.tumblerColor
+          ? ` · Color: ${item.tumblerColor}`
+          : ''
       const cleanDesign = formatCleanDesignName(item.engravingDesignName)
       const extras = [cleanDesign, item.engravingText ? `“${item.engravingText}”` : '']
         .filter(Boolean)
         .join(' + ')
-      return `• ${qty}x ${shortModel}${extras ? ` (${extras})` : ''}`
+      return `• ${qty}x ${shortModel}${colorPart}${extras ? ` (${extras})` : ''}`
     })
     .join('\n')
 

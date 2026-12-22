@@ -27,6 +27,8 @@ import {
   renderLaserReadyFile,
 } from '../lib/render360Mockup'
 import { formatCleanDesignName } from '../lib/pricing'
+import { getTumblerColors } from '../data/catalog'
+import TumblerColorPicker from './TumblerColorPicker'
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -173,6 +175,9 @@ function createSample360ArtworkDataUrl() {
 export default function Laser360Studio({
   tumblers,
   initialTumblerId,
+  initialColorId = '',
+  initialColorName = '',
+  initialColorHex = '',
   initialDesignImage = '',
   initialDesignName = '',
   clientName = '',
@@ -186,11 +191,18 @@ export default function Laser360Studio({
   const panoInputRef = useRef(null)
 
   const [tumblerId, setTumblerId] = useState(initialTumblerId || tumblers[0]?.id || '')
-  const [config, setConfig] = useState(() => ({
-    ...DEFAULT_360_CONFIG,
-    panoramicImage: initialDesignImage || '',
-    panoramicName: initialDesignName || '',
-  }))
+  const [config, setConfig] = useState(() => {
+    const startTumbler = tumblers.find((t) => t.id === (initialTumblerId || tumblers[0]?.id)) || tumblers[0]
+    const defaultCol = getTumblerColors(startTumbler)[0]
+    return {
+      ...DEFAULT_360_CONFIG,
+      tumblerColorId: initialColorId || defaultCol?.id || 'negro',
+      tumblerColorName: initialColorName || defaultCol?.name || startTumbler?.color || 'Negro Mate',
+      tumblerColorHex: initialColorHex || defaultCol?.hex || '#181a1f',
+      panoramicImage: initialDesignImage || '',
+      panoramicName: initialDesignName || '',
+    }
+  })
   const [rendering, setRendering] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -425,6 +437,9 @@ export default function Laser360Studio({
       const proposalDataUrl = await buildCompactProposalDataUrl()
       onAttachProposal({
         tumblerId: selectedTumbler.id,
+        tumblerColorId: config.tumblerColorId || 'negro',
+        tumblerColorName: config.tumblerColorName || selectedTumbler.color,
+        tumblerColorHex: config.tumblerColorHex || '#181a1f',
         proposal360Image: proposalDataUrl,
         designName:
           config.mode === 'four-faces'
@@ -444,6 +459,9 @@ export default function Laser360Studio({
       const proposalDataUrl = await buildCompactProposalDataUrl()
       onCreateOrderWithProposal({
         tumblerId: selectedTumbler.id,
+        tumblerColorId: config.tumblerColorId || 'negro',
+        tumblerColorName: config.tumblerColorName || selectedTumbler.color,
+        tumblerColorHex: config.tumblerColorHex || '#181a1f',
         proposal360Image: proposalDataUrl,
         designName:
           config.mode === 'four-faces'
@@ -588,6 +606,24 @@ export default function Laser360Studio({
                   </button>
                 )
               })}
+            </div>
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+              <TumblerColorPicker
+                tumbler={selectedTumbler}
+                selectedColorId={config.tumblerColorId}
+                selectedColorName={config.tumblerColorName}
+                selectedColorHex={config.tumblerColorHex}
+                onSelectColor={(color) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    tumblerColorId: color.id,
+                    tumblerColorName: color.name,
+                    tumblerColorHex: color.hex,
+                  }))
+                }
+                compact
+                label="Color del termo en la propuesta"
+              />
             </div>
           </div>
 

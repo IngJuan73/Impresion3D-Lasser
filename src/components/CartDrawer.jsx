@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { copyTextToClipboard } from '../lib/clipboard'
+import ColoredTumblerImage from './ColoredTumblerImage'
 import {
   generateQuotePdfFile,
   shareQuotePdfViaWhatsApp,
@@ -317,11 +318,21 @@ export default function CartDrawer({
                     <div key={item.id} className="studio-well rounded-2xl p-3">
                       <div className="flex gap-3">
                         <div className="product-stage flex h-16 w-16 shrink-0 items-center justify-center rounded-xl p-1">
-                          <img
-                            src={item.tumblerImage}
-                            alt={item.tumblerName}
-                            className="h-full w-full object-contain"
-                          />
+                          {item.itemKind === 'impresion-3d' ? (
+                            <img
+                              src={item.tumblerImage}
+                              alt={item.tumblerName}
+                              className="h-full w-full object-contain"
+                            />
+                          ) : (
+                            <ColoredTumblerImage
+                              tumblerId={item.tumblerId}
+                              src={item.tumblerImage}
+                              colorHex={item.tumblerColorHex}
+                              alt={item.tumblerName}
+                              className="h-full w-full object-contain"
+                            />
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
@@ -337,6 +348,16 @@ export default function CartDrawer({
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
+
+                          {item.itemKind !== 'impresion-3d' && item.tumblerColor && (
+                            <p className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                              <span
+                                className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+                                style={{ backgroundColor: item.tumblerColorHex || '#181a1f' }}
+                              />
+                              <span>Color: {item.tumblerColor}</span>
+                            </p>
+                          )}
 
                           {item.itemKind === 'impresion-3d' ? (
                             <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300">

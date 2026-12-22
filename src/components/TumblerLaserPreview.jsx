@@ -4,9 +4,12 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { getEngravingFontMeta, getEngravingPositionLabel } from '../data/catalog'
 import { renderSingleSilverLogo } from '../lib/render360Mockup'
+import ColoredTumblerImage from './ColoredTumblerImage'
 
 export default function TumblerLaserPreview({
   tumbler,
+  tumblerColorName,
+  tumblerColorHex,
   hasLaserEngraving,
   engravingText,
   engravingFont,
@@ -63,8 +66,9 @@ export default function TumblerLaserPreview({
           compact ? 'h-48' : 'h-72'
         }`}
       >
-        <img
-          src={tumbler?.studioImage || tumbler?.image}
+        <ColoredTumblerImage
+          tumbler={tumbler}
+          colorHex={tumblerColorHex}
           alt={tumbler?.name || 'Termo'}
           className="h-full w-full object-contain p-2 select-none"
         />
@@ -110,8 +114,18 @@ export default function TumblerLaserPreview({
 
       <div className="mt-3 space-y-1 text-xs text-slate-400">
         <p className="font-semibold text-slate-200">{tumbler?.name}</p>
-        <p className="text-slate-400">
-          {tumbler?.capacity} · {tumbler?.color}
+        <p className="flex flex-wrap items-center gap-1.5 text-slate-400">
+          <span>{tumbler?.capacity}</span>
+          <span>·</span>
+          {tumblerColorHex && (
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+              style={{ backgroundColor: tumblerColorHex }}
+            />
+          )}
+          <span className="font-medium text-slate-200">
+            {tumblerColorName || tumbler?.color}
+          </span>
         </p>
         {hasLaserEngraving && (
           <div className="mt-2 flex flex-wrap gap-1.5 pt-1">

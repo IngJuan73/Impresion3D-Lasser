@@ -29,6 +29,9 @@ import {
   SERVICE_SECTIONS,
   getEngravingFontMeta,
   getEngravingPositionLabel,
+  getTumblerColorMeta,
+  getTumblerColors,
+  isDefaultBlackColor,
 } from '../data/catalog'
 import {
   buildWhatsAppQuoteText,
@@ -42,6 +45,8 @@ import {
 } from '../lib/pricing'
 import { shareQuotePdfViaWhatsApp } from '../lib/generateQuotePdf'
 import { createId } from '../lib/storage'
+import ColoredTumblerImage from './ColoredTumblerImage'
+import TumblerColorPicker from './TumblerColorPicker'
 import TumblerLaserPreview from './TumblerLaserPreview'
 import Laser360Studio from './Laser360Studio'
 
@@ -50,6 +55,7 @@ function createBlankDraft(tumblers, engravingTypes, initialProposal360 = null) {
     (initialProposal360?.tumblerId &&
       tumblers.find((t) => t.id === initialProposal360.tumblerId)) ||
     tumblers[0]
+  const defaultColor = getTumblerColors(defaultTumbler)[0]
   const eng360 =
     engravingTypes.find((e) => e.id === '360-incluido') ||
     engravingTypes.find((e) => e.id === '360')
@@ -57,6 +63,10 @@ function createBlankDraft(tumblers, engravingTypes, initialProposal360 = null) {
   return {
     id: null,
     tumblerId: defaultTumbler?.id || '',
+    tumblerColorId: initialProposal360?.tumblerColorId || defaultColor?.id || 'negro',
+    tumblerColorName:
+      initialProposal360?.tumblerColorName || defaultColor?.name || defaultTumbler?.color || 'Negro Mate',
+    tumblerColorHex: initialProposal360?.tumblerColorHex || defaultColor?.hex || '#181a1f',
     quantity: 1,
     unitTumblerPrice: defaultTumbler?.basePrice ?? 0,
     hasLaserEngraving: true,
@@ -235,8 +245,12 @@ export default function LaserQuoteBuilder({
         id: 'live-draft-preview',
         tumblerId: selectedTumbler.id,
         tumblerName: selectedTumbler.name,
-        tumblerImage: selectedTumbler.image,
-        tumblerColor: selectedTumbler.color,
+        tumblerImage: !isDefaultBlackColor(draft.tumblerColorHex)
+          ? selectedTumbler.studioImage || selectedTumbler.image
+          : selectedTumbler.image,
+        tumblerColor: draft.tumblerColorName || selectedTumbler.color,
+        tumblerColorId: draft.tumblerColorId || 'negro',
+        tumblerColorHex: draft.tumblerColorHex || '#181a1f',
         quantity: Math.max(1, Number(draft.quantity) || 1),
         unitTumblerPrice: Math.max(0, Number(draft.unitTumblerPrice) || 0),
         hasLaserEngraving: Boolean(draft.hasLaserEngraving),
@@ -278,11 +292,18 @@ export default function LaserQuoteBuilder({
   const previewFolio = editingOrder?.folio || generateOrderFolio(orders)
 
   const handleSelectTumbler = (tumbler) => {
-    setDraft((prev) => ({
-      ...prev,
-      tumblerId: tumbler.id,
-      unitTumblerPrice: tumbler.basePrice,
-    }))
+    const defaultCol = getTumblerColors(tumbler)[0]
+    setDraft((prev) => {
+      const keepCustomColor = prev.tumblerColorId && prev.tumblerColorId !== 'negro'
+      return {
+        ...prev,
+        tumblerId: tumbler.id,
+        unitTumblerPrice: tumbler.basePrice,
+        tumblerColorId: keepCustomColor ? prev.tumblerColorId : defaultCol?.id || 'negro',
+        tumblerColorName: keepCustomColor ? prev.tumblerColorName : defaultCol?.name || tumbler.color,
+        tumblerColorHex: keepCustomColor ? prev.tumblerColorHex : defaultCol?.hex || '#181a1f',
+      }
+    })
   }
 
   const handleSelectEngravingType = (engType) => {
@@ -333,12 +354,19 @@ export default function LaserQuoteBuilder({
   const buildItemFromDraft = () => {
     const tumbler = selectedTumbler
     const engType = selectedEngravingType
+    const chosenColorName = String(draft.tumblerColorName || '').trim() || tumbler.color
+    const chosenColorHex = draft.tumblerColorHex || '#181a1f'
+    const chosenColorId = draft.tumblerColorId || 'negro'
     return {
       id: draft.id || createId('item'),
       tumblerId: tumbler.id,
       tumblerName: tumbler.name,
-      tumblerImage: tumbler.image,
-      tumblerColor: tumbler.color,
+      tumblerImage: !isDefaultBlackColor(chosenColorHex)
+        ? tumbler.studioImage || tumbler.image
+        : tumbler.image,
+      tumblerColor: chosenColorName,
+      tumblerColorId: chosenColorId,
+      tumblerColorHex: chosenColorHex,
       quantity: Math.max(1, Number(draft.quantity) || 1),
       unitTumblerPrice: Math.max(0, Number(draft.unitTumblerPrice) || 0),
       hasLaserEngraving: Boolean(draft.hasLaserEngraving),
@@ -386,9 +414,14 @@ export default function LaserQuoteBuilder({
   }
 
   const handleEditItem = (item) => {
+    const matchedTumbler = tumblers.find((t) => t.id === item.tumblerId) || tumblers[0]
+    const colorMeta = getTumblerColorMeta(matchedTumbler, item.tumblerColorId || item.tumblerColor)
     setDraft({
       id: item.id,
       tumblerId: item.tumblerId,
+      tumblerColorId: item.tumblerColorId || colorMeta.id,
+      tumblerColorName: item.tumblerColor || colorMeta.name,
+      tumblerColorHex: item.tumblerColorHex || colorMeta.hex,
       quantity: item.quantity,
       unitTumblerPrice: item.unitTumblerPrice,
       hasLaserEngraving: item.hasLaserEngraving,
@@ -682,6 +715,26 @@ export default function LaserQuoteBuilder({
                 </button>
               )
             })}
+          </div>
+
+          {/* Selector de color del termo */}
+          <div className="studio-well rounded-2xl p-4">
+            <TumblerColorPicker
+              tumbler={selectedTumbler}
+              selectedColorId={draft.tumblerColorId}
+              selectedColorName={draft.tumblerColorName}
+              selectedColorHex={draft.tumblerColorHex}
+              allowCustom
+              label="Color del termo (se refleja en la vista previa y cotización)"
+              onSelectColor={(color) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  tumblerColorId: color.id,
+                  tumblerColorName: color.name,
+                  tumblerColorHex: color.hex,
+                }))
+              }
+            />
           </div>
 
           {/* Cantidad y precio unitario del termo */}
@@ -1091,6 +1144,8 @@ export default function LaserQuoteBuilder({
         <div className="space-y-4 xl:col-span-4">
           <TumblerLaserPreview
             tumbler={selectedTumbler}
+            tumblerColorName={draft.tumblerColorName || selectedTumbler?.color}
+            tumblerColorHex={draft.tumblerColorHex || '#181a1f'}
             hasLaserEngraving={draft.hasLaserEngraving}
             engravingText={draft.engravingText}
             engravingFont={draft.engravingFont}
@@ -1105,6 +1160,16 @@ export default function LaserQuoteBuilder({
             <ul className="mt-2 space-y-1.5">
               <li>
                 <span className="text-slate-500">Modelo:</span> {selectedTumbler?.name}
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span className="text-slate-500">Color elegido:</span>
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+                  style={{ backgroundColor: draft.tumblerColorHex || '#181a1f' }}
+                />
+                <span className="font-semibold text-slate-200">
+                  {draft.tumblerColorName || selectedTumbler?.color}
+                </span>
               </li>
               <li>
                 <span className="text-slate-500">Material:</span> {selectedTumbler?.material}
@@ -1158,8 +1223,10 @@ export default function LaserQuoteBuilder({
                     className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 sm:flex-row"
                   >
                     <div className="product-stage flex h-20 w-20 shrink-0 items-center justify-center rounded-xl p-1.5">
-                      <img
+                      <ColoredTumblerImage
+                        tumblerId={item.tumblerId}
                         src={item.tumblerImage}
+                        colorHex={item.tumblerColorHex}
                         alt={item.tumblerName}
                         className="h-full w-full object-contain"
                       />
@@ -1170,6 +1237,15 @@ export default function LaserQuoteBuilder({
                           <p className="text-sm font-bold text-white">
                             {item.quantity}x {item.tumblerName}
                           </p>
+                          {item.tumblerColor && (
+                            <p className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                              <span
+                                className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+                                style={{ backgroundColor: item.tumblerColorHex || '#181a1f' }}
+                              />
+                              <span>Color: {item.tumblerColor}</span>
+                            </p>
+                          )}
                           <p className="text-[11px] text-slate-400">
                             {meta.baseLabel}: {formatMXN(item.unitTumblerPrice)}
                             {item.hasLaserEngraving && calc.unitEngravingPrice > 0
@@ -1455,17 +1531,31 @@ export default function LaserQuoteBuilder({
           mode="modal"
           tumblers={tumblers}
           initialTumblerId={selectedTumbler?.id}
+          initialColorId={draft.tumblerColorId}
+          initialColorName={draft.tumblerColorName}
+          initialColorHex={draft.tumblerColorHex}
           initialDesignImage={draft.engravingDesignImage}
           initialDesignName={draft.engravingDesignName}
           clientName={selectedClient?.name || ''}
           folio={previewFolio}
           onClose={() => setStudio360Open(false)}
-          onAttachProposal={({ tumblerId, proposal360Image, designName, sourceDesignImage }) => {
+          onAttachProposal={({
+            tumblerId,
+            tumblerColorId,
+            tumblerColorName,
+            tumblerColorHex,
+            proposal360Image,
+            designName,
+            sourceDesignImage,
+          }) => {
             const matchedTumbler = tumblers.find((t) => t.id === tumblerId) || selectedTumbler
-            const eng360 = engravingTypes.find((e) => e.id === '360')
+            const eng360 = engravingTypes.find((e) => e.id === '360-incluido') || engravingTypes.find((e) => e.id === '360')
             setDraft((prev) => ({
               ...prev,
               tumblerId: matchedTumbler.id,
+              tumblerColorId: tumblerColorId || prev.tumblerColorId,
+              tumblerColorName: tumblerColorName || prev.tumblerColorName,
+              tumblerColorHex: tumblerColorHex || prev.tumblerColorHex,
               unitTumblerPrice:
                 matchedTumbler.id !== prev.tumblerId
                   ? matchedTumbler.basePrice

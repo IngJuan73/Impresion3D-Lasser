@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import BrandLogo from './BrandLogo'
+import ColoredTumblerImage from './ColoredTumblerImage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -383,11 +384,21 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                     {/* Fila principal del producto */}
                     <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
                       <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-[#f3f0ec] p-1.5">
-                        <img
-                          src={item.tumblerImage}
-                          alt={item.tumblerName}
-                          className="h-full w-full object-contain"
-                        />
+                        {item.itemKind === 'impresion-3d' ? (
+                          <img
+                            src={item.tumblerImage}
+                            alt={item.tumblerName}
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <ColoredTumblerImage
+                            tumblerId={item.tumblerId}
+                            src={item.tumblerImage}
+                            colorHex={item.tumblerColorHex}
+                            alt={item.tumblerName}
+                            className="h-full w-full object-contain"
+                          />
+                        )}
                       </div>
 
                       <div className="min-w-0 flex-1">
@@ -401,9 +412,16 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                                 {item.tumblerName}
                               </h3>
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              Color: <span className="font-medium text-slate-700">{item.tumblerColor}</span>{' '}
-                              · Cantidad:{' '}
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                              <span>Color:</span>
+                              {item.itemKind !== 'impresion-3d' && (
+                                <span
+                                  className="inline-block h-3 w-3 rounded-full border border-slate-400/70"
+                                  style={{ backgroundColor: item.tumblerColorHex || '#181a1f' }}
+                                />
+                              )}
+                              <span className="font-semibold text-slate-800">{item.tumblerColor}</span>
+                              <span>· Cantidad:</span>
                               <span className="font-bold text-slate-900">
                                 {formatUnitsLabel(calc.quantity)}
                               </span>

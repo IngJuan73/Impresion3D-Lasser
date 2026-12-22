@@ -27,6 +27,24 @@ export const SERVICE_SECTIONS = [
   },
 ]
 
+export const DEFAULT_TUMBLER_COLORS = [
+  { id: 'negro', name: 'Negro Mate', hex: '#181a1f', isDefault: true },
+  { id: 'blanco', name: 'Blanco Perlado', hex: '#eef2f6', isLight: true },
+  { id: 'azul-marino', name: 'Azul Marino', hex: '#1e3a5f' },
+  { id: 'azul-cielo', name: 'Azul Cielo', hex: '#5b9bd5' },
+  { id: 'rosa-pastel', name: 'Rosa Pastel', hex: '#e895b0' },
+  { id: 'fucsia', name: 'Rosa Fucsia', hex: '#d9468f' },
+  { id: 'lila', name: 'Lila / Lavanda', hex: '#9b82d6' },
+  { id: 'rojo', name: 'Rojo Carmesí', hex: '#b91c1c' },
+  { id: 'vino', name: 'Vino / Borgoña', hex: '#6b1d35' },
+  { id: 'verde-militar', name: 'Verde Militar', hex: '#3f5e45' },
+  { id: 'verde-menta', name: 'Verde Menta', hex: '#52b298' },
+  { id: 'amarillo', name: 'Amarillo Mostaza', hex: '#d9a416' },
+  { id: 'naranja', name: 'Naranja Coral', hex: '#dc5a24' },
+  { id: 'gris-titanio', name: 'Gris Titanio', hex: '#5a6170' },
+  { id: 'arena', name: 'Arena / Beige', hex: '#c2ab90' },
+]
+
 export const DEFAULT_TUMBLERS = [
   {
     id: 'owala-32oz-vvd',
@@ -43,6 +61,8 @@ export const DEFAULT_TUMBLERS = [
     image: assetUrl('/images/termos/owala-freesip-32oz-very-very-dark.png'),
     studioImage: assetUrl('/images/termos/owala-freesip-32oz-very-very-dark.png'),
     asymmetricLid: true,
+    colorZone: { yStart: 0.238, yEnd: 0.945, maxLum: 122 },
+    defaultColorId: 'negro',
     basePrice: 850,
     cost: 580,
     stock: 10,
@@ -74,6 +94,8 @@ export const DEFAULT_TUMBLERS = [
     image: assetUrl('/images/termos/meway-20oz-vaso-tapa-pajita.jpg'),
     studioImage: assetUrl('/images/termos/meway-20oz-studio-blank.jpg'),
     asymmetricLid: false,
+    colorZone: { yStart: 0.325, yEnd: 0.875, maxLum: 112 },
+    defaultColorId: 'negro',
     basePrice: 280,
     cost: 145,
     stock: 36,
@@ -213,4 +235,53 @@ export function getEngravingPositionLabel(positionId) {
 
 export function getEngravingFontMeta(fontId) {
   return ENGRAVING_FONTS.find((f) => f.id === fontId) || ENGRAVING_FONTS[0]
+}
+
+export function getTumblerColors(tumbler) {
+  const baseList =
+    Array.isArray(tumbler?.availableColors) && tumbler.availableColors.length > 0
+      ? tumbler.availableColors
+      : DEFAULT_TUMBLER_COLORS
+
+  return baseList.map((c) => {
+    if (c.id === 'negro' && tumbler?.id === 'owala-32oz-vvd') {
+      return { ...c, name: 'Very Very Dark (Negro)' }
+    }
+    return c
+  })
+}
+
+export function getTumblerColorMeta(tumbler, colorIdOrName) {
+  const colors = getTumblerColors(tumbler)
+  if (!colorIdOrName) return colors[0]
+  const needle = String(colorIdOrName).trim().toLowerCase()
+  const matched = colors.find(
+    (c) => c.id.toLowerCase() === needle || c.name.toLowerCase() === needle,
+  )
+  if (matched) return matched
+  // Coincidencia parcial (ej. "Negro Mate (Recubrimiento en polvo)" -> negro)
+  const partial = colors.find(
+    (c) => needle.includes(c.id.toLowerCase()) || needle.includes(c.name.toLowerCase()),
+  )
+  if (partial) return partial
+  return {
+    id: 'custom',
+    name: String(colorIdOrName).trim(),
+    hex: '#181a1f',
+    isCustom: true,
+  }
+}
+
+export function getTumblerColorZone(tumblerOrId) {
+  if (tumblerOrId && typeof tumblerOrId === 'object' && tumblerOrId.colorZone) {
+    return tumblerOrId.colorZone
+  }
+  const id = typeof tumblerOrId === 'string' ? tumblerOrId : tumblerOrId?.id
+  const def = DEFAULT_TUMBLERS.find((t) => t.id === id)
+  return def?.colorZone || { yStart: 0.25, yEnd: 0.94, maxLum: 120 }
+}
+
+export function isDefaultBlackColor(colorHex) {
+  const hex = String(colorHex || '').trim().toLowerCase()
+  return !hex || hex === '#181a1f' || hex === '#000000' || hex === '#111111'
 }

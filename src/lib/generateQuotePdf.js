@@ -1,4 +1,11 @@
-import { getEngravingFontMeta, getEngravingPositionLabel, getStatusMeta } from '../data/catalog'
+import {
+  getEngravingFontMeta,
+  getEngravingPositionLabel,
+  getStatusMeta,
+  getTumblerColorZone,
+  isDefaultBlackColor,
+} from '../data/catalog'
+import { renderColoredTumblerDataUrl } from './render360Mockup'
 import {
   buildWhatsAppDirectUrl,
   buildWhatsAppQuoteText,
@@ -406,13 +413,23 @@ export async function generateQuotePdfFile({
   const contentW = CANVAS_W - padX * 2
   const maxBodyY = CANVAS_H - 96
 
-  // Precargar imágenes de todos los items
+  // Precargar imágenes de todos los items (con color aplicado si el termo no es negro base)
   const itemAssets = await Promise.all(
-    order.items.map(async (item) => ({
-      tumblerImg: await loadImageSafe(item.tumblerImage),
-      designImg: await loadImageSafe(item.engravingDesignImage),
-      proposalImg: await loadImageSafe(item.proposal360Image),
-    })),
+    order.items.map(async (item) => {
+      const tumblerSrc =
+        item.itemKind !== 'impresion-3d' && !isDefaultBlackColor(item.tumblerColorHex)
+          ? await renderColoredTumblerDataUrl(
+              item.tumblerImage,
+              item.tumblerColorHex,
+              getTumblerColorZone(item.tumblerId),
+            )
+          : item.tumblerImage
+      return {
+        tumblerImg: await loadImageSafe(tumblerSrc),
+        designImg: await loadImageSafe(item.engravingDesignImage),
+        proposalImg: await loadImageSafe(item.proposal360Image),
+      }
+    }),
   )
 
   const pages = []
@@ -641,11 +658,25 @@ export async function generateQuotePdfFile({
     ctx.font = '800 26px "Plus Jakarta Sans", Inter, sans-serif'
     ctx.fillText(`${idx + 1}. ${item.tumblerName}`, padX + 146, y + 58)
 
-    ctx.fillStyle = '#64748b'
-    ctx.font = '500 20px Inter, sans-serif'
+    let colorTextX = padX + 146
+    if (item.itemKind !== 'impresion-3d' && item.tumblerColor) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(padX + 156, y + 85, 8, 0, Math.PI * 2)
+      ctx.fillStyle = item.tumblerColorHex || '#181a1f'
+      ctx.fill()
+      ctx.strokeStyle = '#94a3b8'
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+      ctx.restore()
+      colorTextX = padX + 172
+    }
+
+    ctx.fillStyle = '#475569'
+    ctx.font = '600 20px Inter, sans-serif'
     ctx.fillText(
-      `${item.tumblerColor} · Cantidad: ${formatUnits(calc.quantity)}`,
-      padX + 146,
+      `Color: ${item.tumblerColor} · Cantidad: ${formatUnits(calc.quantity)}`,
+      colorTextX,
       y + 92,
     )
 

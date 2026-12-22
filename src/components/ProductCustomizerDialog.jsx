@@ -19,7 +19,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { ENGRAVING_FONTS } from '../data/catalog'
+import { ENGRAVING_FONTS, getTumblerColors, isDefaultBlackColor } from '../data/catalog'
 import {
   calculateItemTotals,
   formatCleanDesignName,
@@ -27,6 +27,7 @@ import {
   getVolumeDiscountPercent,
 } from '../lib/pricing'
 import { createId } from '../lib/storage'
+import TumblerColorPicker from './TumblerColorPicker'
 import TumblerLaserPreview from './TumblerLaserPreview'
 
 function readFileAsCompressedDataUrl(file) {
@@ -62,6 +63,7 @@ export default function ProductCustomizerDialog({
   engravingTypes,
   volumeTiers,
   initialQuantity = 1,
+  initialColor = null,
   initialProposal360 = null,
   onClose,
   onAddToCart,
@@ -82,6 +84,7 @@ export default function ProductCustomizerDialog({
   )
 
   const [quantity, setQuantity] = useState(initialQuantity)
+  const [selectedColor, setSelectedColor] = useState(() => getTumblerColors(tumbler)[0])
   const [hasLaserEngraving, setHasLaserEngraving] = useState(true)
   const [addPersonalizedText, setAddPersonalizedText] = useState(false)
   const [engravingText, setEngravingText] = useState('')
@@ -94,6 +97,15 @@ export default function ProductCustomizerDialog({
 
   useEffect(() => {
     if (open && tumbler) {
+      const palette = getTumblerColors(tumbler)
+      const fromProposal = initialProposal360?.tumblerColorName
+        ? {
+            id: initialProposal360.tumblerColorId || 'custom',
+            name: initialProposal360.tumblerColorName,
+            hex: initialProposal360.tumblerColorHex || '#181a1f',
+          }
+        : null
+      setSelectedColor(fromProposal || initialColor || palette[0])
       setQuantity(initialQuantity || 1)
       setHasLaserEngraving(true)
       setAddPersonalizedText(false)
@@ -105,7 +117,7 @@ export default function ProductCustomizerDialog({
       setEngravingNotes('')
       setError('')
     }
-  }, [open, tumbler, initialQuantity, initialProposal360])
+  }, [open, tumbler, initialQuantity, initialColor, initialProposal360])
 
   if (!tumbler) return null
 
@@ -147,12 +159,20 @@ export default function ProductCustomizerDialog({
       return
     }
 
+    const chosenColorName = selectedColor?.name || tumbler.color
+    const chosenColorHex = selectedColor?.hex || '#181a1f'
+    const chosenColorId = selectedColor?.id || 'negro'
+
     const cartItem = {
       id: createId('item'),
       tumblerId: tumbler.id,
       tumblerName: tumbler.name,
-      tumblerImage: tumbler.image,
-      tumblerColor: tumbler.color,
+      tumblerImage: !isDefaultBlackColor(chosenColorHex)
+        ? tumbler.studioImage || tumbler.image
+        : tumbler.image,
+      tumblerColor: chosenColorName,
+      tumblerColorId: chosenColorId,
+      tumblerColorHex: chosenColorHex,
       quantity: Math.max(1, Number(quantity) || 1),
       unitTumblerPrice: Number(tumbler.basePrice) || 0,
       hasLaserEngraving,
@@ -191,7 +211,7 @@ export default function ProductCustomizerDialog({
           </div>
           <DialogTitle className="mt-1.5 text-xl">Personaliza tu {tumbler.name}</DialogTitle>
           <DialogDescription>
-            {tumbler.color} · Grabado láser permanente sobre acero inoxidable color plata.
+            Color seleccionado: {selectedColor?.name || tumbler.color} · Grabado láser permanente sobre acero inoxidable color plata.
           </DialogDescription>
         </DialogHeader>
 
@@ -255,9 +275,24 @@ export default function ProductCustomizerDialog({
               </div>
             </div>
 
+            {/* Selector de color del termo */}
+            <div className="studio-well rounded-2xl p-4">
+              <TumblerColorPicker
+                tumbler={tumbler}
+                selectedColorId={selectedColor?.id}
+                selectedColorName={selectedColor?.name}
+                selectedColorHex={selectedColor?.hex}
+                onSelectColor={(color) => {
+                  setSelectedColor(color)
+                  if (proposal360Image) setProposal360Image('')
+                }}
+                label="2. Elige el color de tu termo"
+              />
+            </div>
+
             {/* Opción de Grabado Láser */}
             <div className="space-y-2">
-              <Label>2. Elige tu tipo de acabado</Label>
+              <Label>3. Elige tu tipo de acabado</Label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <button
                   type="button"
@@ -412,6 +447,9 @@ export default function ProductCustomizerDialog({
                       onClick={() =>
                         onOpen360Studio({
                           tumblerId: tumbler.id,
+                          colorId: selectedColor?.id,
+                          colorName: selectedColor?.name,
+                          colorHex: selectedColor?.hex,
                           designImage: engravingDesignImage,
                           designName: engravingDesignName,
                         })
@@ -431,6 +469,8 @@ export default function ProductCustomizerDialog({
             <div className="space-y-3">
               <TumblerLaserPreview
                 tumbler={tumbler}
+                tumblerColorName={selectedColor?.name || tumbler.color}
+                tumblerColorHex={selectedColor?.hex || '#181a1f'}
                 hasLaserEngraving={hasLaserEngraving}
                 engravingText={addPersonalizedText ? engravingText : ''}
                 engravingFont={engravingFont}

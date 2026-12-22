@@ -49,13 +49,16 @@ import {
   SHOWCASE_PROPOSALS,
   WHY_LASER_POINTS,
 } from '../data/storefront'
+import { getTumblerColors, isDefaultBlackColor } from '../data/catalog'
 import { assetUrl } from '../lib/assets'
 import { buildWhatsAppDirectUrl, formatMXN } from '../lib/pricing'
 import { createId } from '../lib/storage'
 import CatalogPdfViewerModal from './CatalogPdfViewerModal'
+import ColoredTumblerImage from './ColoredTumblerImage'
 import Laser360Studio from './Laser360Studio'
 import Product3DCustomizerDialog from './Product3DCustomizerDialog'
 import ProductCustomizerDialog from './ProductCustomizerDialog'
+import TumblerColorPicker from './TumblerColorPicker'
 import {
   PwaInstallGuideDialog,
   PwaOfflineBanner,
@@ -94,6 +97,7 @@ export default function StorefrontView({
 }) {
   const [heroModelId, setHeroModelId] = useState(tumblers[0]?.id || 'owala-32oz-vvd')
   const [cardViewMode, setCardViewMode] = useState({})
+  const [cardColors, setCardColors] = useState({})
   const [selected3DCategory, setSelected3DCategory] = useState('all')
   const [globalSearch, setGlobalSearch] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -117,6 +121,7 @@ export default function StorefrontView({
     open: false,
     tumbler: null,
     initialQuantity: 1,
+    initialColor: null,
     initialProposal360: null,
   })
   const [product3DModal, setProduct3DModal] = useState({
@@ -185,39 +190,57 @@ export default function StorefrontView({
     )
   }
 
-  const handleOpenCustomizer = (tumbler, initialQuantity = 1, initialProposal360 = null) => {
+  const getSelectedColorForTumbler = (tumbler) => {
+    if (!tumbler) return null
+    return cardColors[tumbler.id] || getTumblerColors(tumbler)[0]
+  }
+
+  const handleOpenCustomizer = (
+    tumbler,
+    initialQuantity = 1,
+    initialProposal360 = null,
+    explicitColor = null,
+  ) => {
     setCustomizerState({
       open: true,
       tumbler,
       initialQuantity,
+      initialColor: explicitColor || getSelectedColorForTumbler(tumbler),
       initialProposal360,
     })
   }
 
   const handleQuickAddTumbler = (tumbler) => {
     const defaultEngraving =
-      engravingTypes.find((e) => e.id === 'envoltura_360') || engravingTypes[0]
+      engravingTypes.find((e) => e.id === '360-incluido') ||
+      engravingTypes.find((e) => e.id === '360') ||
+      engravingTypes[0]
+    const chosenColor = getSelectedColorForTumbler(tumbler)
+    const colorHex = chosenColor?.hex || '#181a1f'
     onAddToCart?.({
-      id: createId('cart'),
-      productType: 'tumbler',
+      id: createId('item'),
       tumblerId: tumbler.id,
       tumblerName: tumbler.name,
-      tumblerColor: tumbler.color,
-      tumblerImage: tumbler.studioImage || tumbler.image,
-      tumblerUnitPrice: tumbler.basePrice,
+      tumblerColor: chosenColor?.name || tumbler.color,
+      tumblerColorId: chosenColor?.id || 'negro',
+      tumblerColorHex: colorHex,
+      tumblerImage: !isDefaultBlackColor(colorHex)
+        ? tumbler.studioImage || tumbler.image
+        : tumbler.image,
+      unitTumblerPrice: Number(tumbler.basePrice) || 0,
       quantity: 1,
-      includeEngraving: true,
-      engravingTypeId: defaultEngraving?.id || 'envoltura_360',
-      engravingTypeName: defaultEngraving?.name || 'Grabado 360° Envolvente',
-      engravingUnitPrice: Number(defaultEngraving?.price ?? 0),
+      hasLaserEngraving: true,
+      engravingTypeId: defaultEngraving?.id || '360-incluido',
+      engravingTypeLabel: defaultEngraving?.label || 'Grabado 360° Envolvente',
+      unitEngravingPrice: Number(defaultEngraving?.price ?? 0),
       engravingText: '',
       engravingFont: 'modern',
-      engravingPosition: '360° envolvente completo',
-      engravingSize: 'Envolvente 360°',
-      designImage: '',
-      designName: 'Diseño a definir por WhatsApp',
+      engravingPosition: 'envolvente-360',
+      engravingDimensions: '360° completo',
+      engravingDesignImage: '',
+      engravingDesignName: 'Diseño a definir por WhatsApp',
       proposal360Image: '',
-      notes: 'Agregado rápido desde tienda online.',
+      engravingNotes: 'Agregado rápido desde tienda online.',
     })
   }
 
@@ -741,29 +764,36 @@ export default function StorefrontView({
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:gap-8">
               {filteredTumblers.map((tumbler) => {
-                const mode = cardViewMode[tumbler.id] || '360'
+                const chosenColor = getSelectedColorForTumbler(tumbler)
+                const isCustomColor = !isDefaultBlackColor(chosenColor?.hex)
+                const mode = cardViewMode[tumbler.id] || (isCustomColor ? 'product' : '360')
                 const proposal = SHOWCASE_PROPOSALS[tumbler.id]
-                const displayImage =
-                  mode === '360' && proposal?.image
-                    ? proposal.image
-                    : tumbler.studioImage || tumbler.image
+                const showProposal360 = mode === '360' && proposal?.image
 
                 return (
                   <Card key={tumbler.id} className="studio-card-hover overflow-hidden">
                     <div className="relative">
                       <div
                         className={`relative flex h-80 items-center justify-center overflow-hidden sm:h-[22rem] xl:h-[25rem] ${
-                          mode === '360' && proposal ? 'bg-[#ddd7cf]' : 'product-stage'
+                          showProposal360 ? 'bg-[#ddd7cf]' : 'product-stage'
                         }`}
                       >
-                        <img
-                          src={displayImage}
-                          alt={`${tumbler.name} grabado láser 360 grados en acero plata`}
-                          loading="lazy"
-                          className={`h-full w-full ${
-                            mode === '360' && proposal ? 'object-cover' : 'object-contain p-4'
-                          }`}
-                        />
+                        {showProposal360 ? (
+                          <img
+                            src={proposal.image}
+                            alt={`${tumbler.name} grabado láser 360 grados en acero plata`}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <ColoredTumblerImage
+                            tumbler={tumbler}
+                            colorHex={chosenColor?.hex}
+                            alt={`${tumbler.name} color ${chosenColor?.name || tumbler.color}`}
+                            loading="lazy"
+                            className="h-full w-full object-contain p-4"
+                          />
+                        )}
                       </div>
 
                       <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
@@ -810,8 +840,16 @@ export default function StorefrontView({
                             <h3 className="font-display text-xl font-extrabold text-white">
                               {tumbler.name}
                             </h3>
-                            <p className="mt-0.5 text-xs text-slate-400">
-                              {tumbler.capacity} · {tumbler.color}
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
+                              <span>{tumbler.capacity}</span>
+                              <span>·</span>
+                              <span
+                                className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+                                style={{ backgroundColor: chosenColor?.hex || '#181a1f' }}
+                              />
+                              <span className="font-semibold text-slate-200">
+                                {chosenColor?.name || tumbler.color}
+                              </span>
                             </p>
                           </div>
                           <div className="text-right tabular-nums">
@@ -820,6 +858,21 @@ export default function StorefrontView({
                             </p>
                             <p className="text-[11px] text-slate-400">MXN · incluye 360°</p>
                           </div>
+                        </div>
+
+                        <div className="studio-well rounded-xl p-3.5">
+                          <TumblerColorPicker
+                            tumbler={tumbler}
+                            selectedColorId={chosenColor?.id}
+                            selectedColorName={chosenColor?.name}
+                            selectedColorHex={chosenColor?.hex}
+                            compact
+                            label="Elige el color del termo"
+                            onSelectColor={(color) => {
+                              setCardColors((prev) => ({ ...prev, [tumbler.id]: color }))
+                              setCardViewMode((prev) => ({ ...prev, [tumbler.id]: 'product' }))
+                            }}
+                          />
                         </div>
 
                         <p className="text-xs leading-relaxed text-slate-300">{tumbler.fullName}</p>
@@ -871,6 +924,9 @@ export default function StorefrontView({
                             setStudioModalState({
                               open: true,
                               tumblerId: tumbler.id,
+                              colorId: chosenColor?.id || 'negro',
+                              colorName: chosenColor?.name || tumbler.color,
+                              colorHex: chosenColor?.hex || '#181a1f',
                               designImage: '',
                               designName: '',
                             })
@@ -1530,14 +1586,18 @@ export default function StorefrontView({
         engravingTypes={engravingTypes}
         volumeTiers={volumeTiers}
         initialQuantity={customizerState.initialQuantity}
+        initialColor={customizerState.initialColor}
         initialProposal360={customizerState.initialProposal360}
         onClose={() => setCustomizerState((prev) => ({ ...prev, open: false }))}
         onAddToCart={onAddToCart}
-        onOpen360Studio={({ tumblerId, designImage, designName }) => {
+        onOpen360Studio={({ tumblerId, colorId, colorName, colorHex, designImage, designName }) => {
           setCustomizerState((prev) => ({ ...prev, open: false }))
           setStudioModalState({
             open: true,
             tumblerId,
+            colorId,
+            colorName,
+            colorHex,
             designImage,
             designName,
           })
@@ -1563,6 +1623,9 @@ export default function StorefrontView({
           mode="modal"
           tumblers={tumblers}
           initialTumblerId={studioModalState.tumblerId}
+          initialColorId={studioModalState.colorId}
+          initialColorName={studioModalState.colorName}
+          initialColorHex={studioModalState.colorHex}
           initialDesignImage={studioModalState.designImage}
           initialDesignName={studioModalState.designName}
           onClose={() => setStudioModalState((prev) => ({ ...prev, open: false }))}

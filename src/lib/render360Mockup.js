@@ -4,6 +4,8 @@
  * acero inoxidable color PLATA cepillado debajo, con reflexión metálica cilíndrica 3D.
  */
 
+import { getTumblerColorZone } from '../data/catalog'
+
 export const VIEWS_360 = [
   { id: 'front', label: 'FRENTE', angleDeg: 0, flipBottle: false },
   { id: 'left', label: 'IZQUIERDA', angleDeg: 90, flipBottle: false },
@@ -52,6 +54,134 @@ export const DEFAULT_360_CONFIG = {
 }
 
 const imageCache = new Map()
+const tintedTumblerCache = new Map()
+
+function parseHexToRgb(hex) {
+  const clean = String(hex || '').replace('#', '').trim()
+  if (clean.length === 3) {
+    return [
+      Number.parseInt(clean[0] + clean[0], 16),
+      Number.parseInt(clean[1] + clean[1], 16),
+      Number.parseInt(clean[2] + clean[2], 16),
+    ]
+  }
+  if (clean.length === 6) {
+    const r = Number.parseInt(clean.slice(0, 2), 16)
+    const g = Number.parseInt(clean.slice(2, 4), 16)
+    const b = Number.parseInt(clean.slice(4, 6), 16)
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return [r, g, b]
+    }
+  }
+  return null
+}
+
+function isNeutralBlackHex(hex) {
+  const clean = String(hex || '').trim().toLowerCase()
+  return !clean || clean === '#181a1f' || clean === '#000000' || clean === '#111111'
+}
+
+/**
+ * Recolorea de forma realista el cuerpo recubierto en polvo de un termo negro
+ * conservando iluminación cilíndrica 3D, textura mate, tapas y aros de acero plata.
+ */
+export function tintBottleCanvas(sourceCanvas, colorHex, colorZone = null) {
+  if (!sourceCanvas || isNeutralBlackHex(colorHex)) return sourceCanvas
+  const rgb = parseHexToRgb(colorHex)
+  if (!rgb) return sourceCanvas
+
+  const [tr, tg, tb] = rgb
+  const w = sourceCanvas.width
+  const h = sourceCanvas.height
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(sourceCanvas, 0, 0)
+
+  const imgData = ctx.getImageData(0, 0, w, h)
+  const data = imgData.data
+
+  const yStartRatio = colorZone?.yStart ?? 0.24
+  const yEndRatio = colorZone?.yEnd ?? 0.945
+  const maxLum = colorZone?.maxLum ?? 118
+  const yStart = h * yStartRatio
+  const yEnd = h * yEndRatio
+  const featherY = Math.max(4, h * 0.014)
+
+  const targetLum = 0.299 * tr + 0.587 * tg + 0.114 * tb
+  const isLightTarget = targetLum > 175
+
+  for (let y = 0; y < h; y++) {
+    if (y < yStart - featherY || y > yEnd + featherY) continue
+
+    let yWeight = 1
+    if (y < yStart) {
+      yWeight = Math.max(0, (y - (yStart - featherY)) / featherY)
+    } else if (y > yEnd) {
+      yWeight = Math.max(0, 1 - (y - yEnd) / featherY)
+    }
+    if (yWeight <= 0) continue
+
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      const alpha = data[i + 3]
+      if (alpha < 12) continue
+
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b
+
+      // Preservar bordes/aros metálicos plata brillantes y reflejos de tapa transparente
+      if (lum > maxLum + 24) continue
+      const lumWeight = lum <= maxLum - 12 ? 1 : Math.max(0, 1 - (lum - (maxLum - 12)) / 36)
+      const weight = yWeight * lumWeight
+      if (weight <= 0.01) continue
+
+      // Normalizar sombreado cilíndrico original del termo negro (sombras ~14, brillo ~86)
+      const t = Math.max(0, Math.min(1, (lum - 14) / 72))
+      const lightFactor = isLightTarget
+        ? 0.56 + 0.52 * Math.pow(t, 0.78)
+        : 0.4 + 0.72 * Math.pow(t, 0.82)
+      const spec = Math.pow(t, 3.0) * (isLightTarget ? 28 : 42)
+
+      const nr = Math.max(0, Math.min(255, tr * lightFactor + spec))
+      const ng = Math.max(0, Math.min(255, tg * lightFactor + spec))
+      const nb = Math.max(0, Math.min(255, tb * lightFactor + spec))
+
+      data[i] = Math.round(r * (1 - weight) + nr * weight)
+      data[i + 1] = Math.round(g * (1 - weight) + ng * weight)
+      data[i + 2] = Math.round(b * (1 - weight) + nb * weight)
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0)
+  return canvas
+}
+
+/**
+ * Genera (con caché en memoria) una imagen PNG transparente del termo recolorado
+ * para usar en vistas previas, tarjetas de tienda, carrito y cotizaciones PDF.
+ */
+export async function renderColoredTumblerDataUrl(src, colorHex, colorZone = null) {
+  if (!src) return ''
+  if (isNeutralBlackHex(colorHex)) return src
+
+  const cacheKey = `${src}::${String(colorHex).trim().toLowerCase()}::${colorZone?.yStart ?? ''}-${colorZone?.yEnd ?? ''}`
+  if (tintedTumblerCache.has(cacheKey)) {
+    return tintedTumblerCache.get(cacheKey)
+  }
+
+  const img = await loadImage(src).catch(() => null)
+  if (!img) return src
+
+  const clean = createCleanBottleCanvas(img, false)
+  const tinted = tintBottleCanvas(clean, colorHex, colorZone)
+  const dataUrl = tinted.toDataURL('image/png')
+  tintedTumblerCache.set(cacheKey, dataUrl)
+  return dataUrl
+}
 
 export function loadImage(src) {
   if (!src) return Promise.resolve(null)
@@ -544,8 +674,9 @@ export async function render360ProposalSheet({
     ctx.fillStyle = '#1e293b'
     ctx.font = `700 ${Math.round(width * 0.015)}px Inter, sans-serif`
     ctx.textAlign = 'left'
+    const colorSuffix = config.tumblerColorName ? ` · Color: ${config.tumblerColorName}` : ''
     ctx.fillText(
-      `PROPUESTA GRABADO LÁSER 360° (ACERO PLATA) — ${tumbler?.name || 'Termo'}`,
+      `PROPUESTA GRABADO LÁSER 360° (ACERO PLATA) — ${tumbler?.name || 'Termo'}${colorSuffix}`,
       Math.round(width * 0.035),
       Math.round(height * 0.055),
     )
@@ -571,8 +702,12 @@ export async function render360ProposalSheet({
 
   if (!bottleImg) return targetCanvas
 
-  const cleanNormal = createCleanBottleCanvas(bottleImg, false)
-  const cleanFlipped = createCleanBottleCanvas(bottleImg, true)
+  const cleanNormalBase = createCleanBottleCanvas(bottleImg, false)
+  const cleanFlippedBase = createCleanBottleCanvas(bottleImg, true)
+  const activeColorHex = config?.tumblerColorHex || ''
+  const colorZone = getTumblerColorZone(tumbler)
+  const cleanNormal = tintBottleCanvas(cleanNormalBase, activeColorHex, colorZone)
+  const cleanFlipped = tintBottleCanvas(cleanFlippedBase, activeColorHex, colorZone)
 
   const colCount = 4
   const padX = width * 0.035

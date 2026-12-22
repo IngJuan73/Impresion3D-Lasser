@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import ColoredTumblerImage from './ColoredTumblerImage'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -373,11 +374,21 @@ export default function OrdersListView({
                         className="studio-well flex gap-3 rounded-xl p-3"
                       >
                         <div className="product-stage flex h-20 w-20 shrink-0 items-center justify-center rounded-xl p-1.5">
-                          <img
-                            src={item.tumblerImage}
-                            alt={item.tumblerName}
-                            className="h-full w-full object-contain"
-                          />
+                          {item.itemKind === 'impresion-3d' ? (
+                            <img
+                              src={item.tumblerImage}
+                              alt={item.tumblerName}
+                              className="h-full w-full object-contain"
+                            />
+                          ) : (
+                            <ColoredTumblerImage
+                              tumblerId={item.tumblerId}
+                              src={item.tumblerImage}
+                              colorHex={item.tumblerColorHex}
+                              alt={item.tumblerName}
+                              className="h-full w-full object-contain"
+                            />
+                          )}
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-start justify-between gap-2">
@@ -388,6 +399,15 @@ export default function OrdersListView({
                               {formatMXN(calc.lineSubtotal)}
                             </span>
                           </div>
+                          {item.itemKind !== 'impresion-3d' && item.tumblerColor && (
+                            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                              <span
+                                className="inline-block h-2.5 w-2.5 rounded-full border border-white/30"
+                                style={{ backgroundColor: item.tumblerColorHex || '#181a1f' }}
+                              />
+                              <span>Color: {item.tumblerColor}</span>
+                            </p>
+                          )}
 
                           {item.hasLaserEngraving ? (
                             <div className="rounded-lg border border-white/[0.08] border-l-2 border-l-amber-400 bg-slate-900/80 p-2 text-xs">
