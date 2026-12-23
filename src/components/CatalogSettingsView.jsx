@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { checkMercadoPagoStatus, isMercadoPagoRuntimeEnabled } from '../lib/mercadoPago'
 import { formatMXN } from '../lib/pricing'
+import { MercadoPagoLogo, ScotiabankLogo, SpeiLogo } from './PaymentLogos'
 
 export default function CatalogSettingsView({
   tumblers,
@@ -452,10 +453,7 @@ export default function CatalogSettingsView({
 
               <div className="sm:col-span-2 rounded-xl border border-[#009ee3]/30 bg-[#009ee3]/[0.07] p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-bold text-[#67d4ff]">
-                    <CreditCard className="h-4 w-4 text-[#00b1ea]" />
-                    <span>Pasarela Oficial Mercado Pago Checkout Pro</span>
-                  </div>
+                  <MercadoPagoLogo className="h-6" dark />
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
                       mpStatus.configured
@@ -499,11 +497,11 @@ export default function CatalogSettingsView({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-slate-500">Banco</p>
-                  <p className="inline-flex items-center gap-1.5 font-bold text-slate-200">
-                    <span className="h-2 w-2 rounded-full bg-red-500" />
-                    {localBusiness.bankName || '—'}
-                  </p>
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500">Banco / SPEI</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2.5">
+                    <ScotiabankLogo bankName={localBusiness.bankName || 'Scotiabank'} className="h-5 w-5" dark />
+                    <SpeiLogo className="h-5 w-auto" dark />
+                  </div>
                 </div>
               </div>
             </div>

@@ -21,6 +21,12 @@ import {
 } from 'lucide-react'
 import BrandLogo from './BrandLogo'
 import ColoredTumblerImage from './ColoredTumblerImage'
+import {
+  MercadoPagoLogo,
+  MercadoPagoMethodsRow,
+  ScotiabankLogo,
+  SpeiLogo,
+} from './PaymentLogos'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -938,10 +944,13 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                   <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-12 sm:divide-x sm:divide-y-0">
                     {/* Opción 1: Transferencia SPEI (Sin comisión) */}
                     <div className={`space-y-3 p-4 text-xs ${bankBridgeUrl ? 'sm:col-span-7' : 'sm:col-span-12'}`}>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-900">
-                          Opción 1 · Transferencia SPEI
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <SpeiLogo className="h-6 w-auto" />
+                          <span className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-slate-600">
+                            Opción 1
+                          </span>
+                        </div>
                         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-extrabold uppercase text-emerald-700">
                           Sin comisión
                         </span>
@@ -994,17 +1003,16 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                             <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
                               Banco
                             </p>
-                            <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                              <span className="h-2 w-2 rounded-full bg-red-600" />
-                              {business.bankName}
-                            </p>
+                            <div className="mt-0.5">
+                              <ScotiabankLogo bankName={business.bankName} className="h-5 w-5" />
+                            </div>
                           </div>
                         )}
                         <div>
                           <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
                             Concepto / Folio
                           </p>
-                          <p className="mt-0.5 font-mono text-xs font-extrabold text-slate-900">
+                          <p className="mt-1 font-mono text-xs font-extrabold text-slate-900">
                             {order.folio}
                           </p>
                         </div>
@@ -1013,11 +1021,9 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
 
                     {/* Opción 2: Mercado Pago (QR + Link · Con comisión) */}
                     {bankBridgeUrl && (
-                      <div className="flex flex-col items-center justify-between gap-2.5 bg-slate-50/75 p-4 text-center sm:col-span-5">
-                        <div className="space-y-1">
-                          <span className="block text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#007eb5]">
-                            Opción 2 · Mercado Pago
-                          </span>
+                      <div className="flex flex-col items-center justify-between gap-2 bg-slate-50/75 p-4 text-center sm:col-span-5">
+                        <div className="flex flex-col items-center gap-1">
+                          <MercadoPagoLogo className="h-6" />
                           <span className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase text-amber-800">
                             Con comisión MP (+4% aprox.)
                           </span>
@@ -1039,10 +1045,11 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                           </a>
                         )}
 
-                        <div className="space-y-1.5 w-full">
+                        <div className="w-full space-y-1.5">
+                          <MercadoPagoMethodsRow size="sm" />
                           <p className="text-[10px] leading-tight text-slate-600">
-                            <strong className="text-slate-900">Escanea el QR</strong> para pagar con
-                            Tarjeta, MSI u OXXO.
+                            <strong className="text-slate-900">Escanea el QR</strong> para pagar en
+                            línea.
                           </p>
                           <a
                             href={bankBridgeUrl}

@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import BrandLogo from './BrandLogo'
+import { MercadoPagoLogo, MercadoPagoMethodsRow, SpeiLogo } from './PaymentLogos'
 import { parseBankBridgeParams } from '../lib/bankBridge'
 import {
   calculateMercadoPagoGross,
@@ -309,13 +310,14 @@ export default function BankBridgeLanding({ params }) {
             {/* Pago Oficial con Mercado Pago Checkout Pro */}
             <div className="space-y-3 rounded-2xl border border-[#009ee3]/45 bg-gradient-to-br from-[#009ee3]/18 via-[#009ee3]/8 to-slate-950/80 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#5dd0ff]">
-                  <CreditCard className="h-4 w-4 text-[#00b1ea]" />
-                  <span>Mercado Pago</span>
-                </div>
+                <MercadoPagoLogo className="h-7" dark />
                 <span className="rounded-full border border-[#009ee3]/40 bg-[#009ee3]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#9de3ff]">
                   {mpStatus.sandbox ? 'Modo Pruebas' : 'Tarjeta · MSI · OXXO'}
                 </span>
+              </div>
+
+              <div className="flex justify-start">
+                <MercadoPagoMethodsRow size="md" />
               </div>
 
               <p className="text-xs leading-relaxed text-slate-300">
@@ -380,9 +382,10 @@ export default function BankBridgeLanding({ params }) {
                 </div>
               )}
 
-              <p className="text-center text-[11px] text-slate-400">
-                Sin comisión pagando por transferencia SPEI con la CLABE de tu cotización.
-              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[11px] text-slate-400">
+                <SpeiLogo className="h-4.5 w-auto" dark />
+                <span>Sin comisión pagando con la CLABE de tu cotización.</span>
+              </div>
             </div>
 
             {/* Confirmación rápida por WhatsApp */}
