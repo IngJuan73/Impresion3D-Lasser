@@ -258,9 +258,12 @@ export const DEFAULT_BUSINESS_PROFILE = {
   preparedBy: 'Ing. Juan Pablo Barajas',
   publicUrl: 'https://inventa-sys.com/Ingeniebros3D/',
   showBankDetailsInQuote: true,
+  enableBankBridge: true,
   bankHolder: 'Juan Pablo Dominguez Barajas',
   bankClabe: '044180256055880002',
   bankName: 'Scotiabank',
+  cardPaymentUrl: '',
+  cardPaymentProvider: 'Mercado Pago / Clip',
   bankCardImage: assetUrl('/images/datos-bancarios-ingeniebros3d.png'),
   footerNote:
     'Para iniciar producción de termos grabados en láser se requiere 50% de anticipo y aprobación previa del diseño.',

@@ -139,6 +139,9 @@ export default function BreakdownQuoteBuilder({
   const [status, setStatus] = useState(editingOrder?.status || 'cotizado')
   const [deliveryDate, setDeliveryDate] = useState(editingOrder?.deliveryDate || '')
   const [generalNotes, setGeneralNotes] = useState(editingOrder?.generalNotes || '')
+  const [paymentLink, setPaymentLink] = useState(
+    editingOrder?.paymentLink || editingOrder?.totals?.paymentLink || '',
+  )
 
   // Proyecto / Pieza final armada
   const [projectName, setProjectName] = useState(initialMeta.projectName || '')
@@ -465,6 +468,7 @@ export default function BreakdownQuoteBuilder({
       includeIva,
       depositAmount,
       projectMeta,
+      paymentLink,
     })
 
     const nowIso = new Date().toISOString()
@@ -476,6 +480,7 @@ export default function BreakdownQuoteBuilder({
       status,
       items: itemsList,
       projectMeta,
+      paymentLink: paymentLink.trim(),
       applyVolumeDiscount: false,
       extraDiscountPercent: Number(extraDiscountPercent) || 0,
       includeIva,
@@ -1633,6 +1638,19 @@ export default function BreakdownQuoteBuilder({
                 value={generalNotes}
                 onChange={(e) => setGeneralNotes(e.target.value)}
                 placeholder="Empaque, envío, entrega en taller, factura..."
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Link de pago con tarjeta para este pedido (opcional · Mercado Pago / Clip / Stripe)</Label>
+              <Input
+                type="url"
+                value={paymentLink}
+                onChange={(e) => setPaymentLink(e.target.value)}
+                placeholder={
+                  business?.cardPaymentUrl
+                    ? `Por defecto usa el link general (${business.cardPaymentUrl})`
+                    : 'Ej. https://mpago.la/... (opcional, se integra en el QR del Puente Bancario)'
+                }
               />
             </div>
           </div>

@@ -98,9 +98,12 @@ function mapRowToClient(row) {
 
 function mapOrderToRow(order) {
   const projectMeta = order.projectMeta || order.totals?.projectMeta || null
-  const totalsJson = projectMeta
-    ? { ...(order.totals || {}), projectMeta }
-    : order.totals || {}
+  const paymentLink = String(order.paymentLink || order.totals?.paymentLink || '').trim()
+  const totalsJson = {
+    ...(order.totals || {}),
+    ...(projectMeta ? { projectMeta } : {}),
+    ...(paymentLink ? { paymentLink } : {}),
+  }
 
   return {
     id: order.id,
@@ -141,6 +144,7 @@ function mapRowToOrder(row) {
     status: row.status || 'cotizado',
     items,
     projectMeta: totals?.projectMeta || null,
+    paymentLink: totals?.paymentLink || '',
     applyVolumeDiscount: Boolean(row.apply_volume_discount),
     extraDiscountPercent: Number(row.extra_discount_percent || 0),
     includeIva: Boolean(row.include_iva),

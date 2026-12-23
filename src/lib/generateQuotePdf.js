@@ -5,6 +5,12 @@ import {
   getTumblerColorZone,
   isDefaultBlackColor,
 } from '../data/catalog'
+import {
+  buildBankBridgeUrl,
+  drawQrCodeOnCanvas,
+  getEffectiveCardPaymentUrl,
+  isBankBridgeEnabled,
+} from './bankBridge'
 import { renderColoredTumblerDataUrl } from './render360Mockup'
 import {
   buildWhatsAppDirectUrl,
@@ -1210,10 +1216,15 @@ export async function generateQuotePdfFile({
   }
   }
 
-  // 5. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI
+  // 5. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI + PUENTE BANCARIO (QR)
   const hasBank =
     includeBankDetails &&
     Boolean(business?.bankClabe || business?.bankHolder || business?.bankName)
+  const bankBridgeUrl =
+    hasBank && isBankBridgeEnabled(business)
+      ? buildBankBridgeUrl({ order, client, business })
+      : ''
+  const effectiveCardUrl = getEffectiveCardPaymentUrl(order, business)
   const leftW = Math.round(contentW * 0.57)
   const gap = 28
   const rightX = padX + leftW + gap
@@ -1238,7 +1249,7 @@ export async function generateQuotePdfFile({
   const obsSectionH = obsLines.length > 0 ? 32 + obsLines.length * 25 + 18 : 0
   const termsSectionH = totalBulletLines > 0 ? 32 + totalBulletLines * 25 + (wrappedBullets.length - 1) * 6 : 0
   const condH = 28 + obsSectionH + termsSectionH + 16
-  const bankH = hasBank ? 248 : 0
+  const bankH = hasBank ? (bankBridgeUrl ? 268 : 248) : 0
   const leftTotalH = (hasBank ? bankH + 18 : 0) + condH
   const bottomBlockH = Math.max(leftTotalH, 420)
   ensureSpace(bottomBlockH + 128)
@@ -1255,7 +1266,7 @@ export async function generateQuotePdfFile({
       ctx.lineWidth = 2
       ctx.stroke()
 
-      // Barra oscura Datos Bancarios
+      // Barra oscura Datos Bancarios + Puente Bancario
       ctx.save()
       drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
       ctx.clip()
@@ -1265,12 +1276,18 @@ export async function generateQuotePdfFile({
 
       ctx.textAlign = 'left'
       ctx.fillStyle = '#fbbf24'
-      ctx.font = '800 17px Inter, sans-serif'
-      ctx.fillText('DATOS BANCARIOS · TRANSFERENCIA SPEI', padX + 22, leftY + 32)
+      ctx.font = '800 16px Inter, sans-serif'
+      ctx.fillText(
+        bankBridgeUrl
+          ? 'DATOS BANCARIOS · PUENTE BANCARIO SPEI'
+          : 'DATOS BANCARIOS · TRANSFERENCIA SPEI',
+        padX + 20,
+        leftY + 32,
+      )
 
-      // Botón interactivo real "Copiar CLABE" clicable dentro del PDF (/Subtype /Link)
-      const copyUrl = buildCopyClabeLinkUrl(business, order)
-      const btnW = 166
+      // Botón interactivo real "PAGAR AHORA ↗" clicable dentro del PDF (/Subtype /Link)
+      const bridgeLink = bankBridgeUrl || buildCopyClabeLinkUrl(business, order)
+      const btnW = 178
       const btnH = 30
       const btnX = padX + leftW - btnW - 14
       const btnY = leftY + 11
@@ -1280,50 +1297,97 @@ export async function generateQuotePdfFile({
       ctx.textAlign = 'center'
       ctx.fillStyle = '#090d16'
       ctx.font = '800 14px Inter, sans-serif'
-      ctx.fillText('COPIAR CLABE ↗', btnX + btnW / 2, btnY + 20)
-      addClickableLink(btnX, btnY, btnW, btnH, copyUrl)
+      ctx.fillText(bankBridgeUrl ? 'PAGAR AHORA ↗' : 'COPIAR CLABE ↗', btnX + btnW / 2, btnY + 20)
+      addClickableLink(btnX, btnY, btnW, btnH, bridgeLink)
+
+      const hasQr = Boolean(bankBridgeUrl)
+      const qrBoxW = hasQr ? 162 : 0
+      const qrBoxH = 192
+      const qrBoxX = padX + leftW - qrBoxW - 16
+      const qrBoxY = leftY + 64
+      const infoAreaW = hasQr ? qrBoxX - (padX + 20) - 16 : leftW - 44
 
       ctx.textAlign = 'left'
       ctx.fillStyle = '#94a3b8'
-      ctx.font = '700 15px Inter, sans-serif'
-      ctx.fillText('TITULAR DE LA CUENTA', padX + 22, leftY + 84)
+      ctx.font = '700 14px Inter, sans-serif'
+      ctx.fillText('TITULAR DE LA CUENTA', padX + 20, leftY + 80)
       ctx.fillStyle = '#0f172a'
-      ctx.font = '800 23px Inter, sans-serif'
-      ctx.fillText(business.bankHolder || '', padX + 22, leftY + 112)
-      addSelectableText(business.bankHolder, padX + 22, leftY + 112, 22)
+      ctx.font = '800 21px Inter, sans-serif'
+      ctx.fillText((business.bankHolder || '').slice(0, hasQr ? 32 : 44), padX + 20, leftY + 106)
+      addSelectableText(business.bankHolder, padX + 20, leftY + 106, 20)
 
       ctx.fillStyle = '#94a3b8'
-      ctx.font = '700 15px Inter, sans-serif'
-      ctx.fillText('CLABE INTERBANCARIA (18 DÍGITOS — TOCA O HAZ CLIC PARA COPIAR)', padX + 22, leftY + 146)
+      ctx.font = '700 14px Inter, sans-serif'
+      ctx.fillText('CLABE INTERBANCARIA (18 DÍGITOS)', padX + 20, leftY + 138)
 
       const cleanClabeDigits = String(business.bankClabe || '').replace(/\s+/g, '')
-      drawRoundedRect(ctx, padX + 22, leftY + 156, leftW - 44, 44, 10)
+      drawRoundedRect(ctx, padX + 20, leftY + 148, infoAreaW, 44, 10)
       ctx.fillStyle = '#f8fafc'
       ctx.fill()
       ctx.strokeStyle = '#cbd5e1'
       ctx.stroke()
       ctx.fillStyle = '#0f172a'
-      ctx.font = '800 25px "JetBrains Mono", monospace'
-      ctx.fillText(cleanClabeDigits, padX + 36, leftY + 186)
-      // Capa seleccionable de los 18 dígitos sin espacios + enlace clicable en toda la caja de la CLABE
-      addSelectableText(cleanClabeDigits, padX + 36, leftY + 186, 25)
-      addClickableLink(padX + 22, leftY + 156, leftW - 44, 44, copyUrl)
+      ctx.font = hasQr ? '800 22px "JetBrains Mono", monospace' : '800 25px "JetBrains Mono", monospace'
+      ctx.fillText(cleanClabeDigits, padX + 32, leftY + 178)
+      addSelectableText(cleanClabeDigits, padX + 32, leftY + 178, hasQr ? 22 : 25)
+      addClickableLink(padX + 20, leftY + 148, infoAreaW, 44, bridgeLink)
 
       ctx.fillStyle = '#dc2626'
       ctx.beginPath()
-      ctx.arc(padX + 30, leftY + 224, 6, 0, Math.PI * 2)
+      ctx.arc(padX + 28, leftY + 216, 6, 0, Math.PI * 2)
       ctx.fill()
 
       ctx.fillStyle = '#0f172a'
-      ctx.font = '800 20px Inter, sans-serif'
-      ctx.fillText(business.bankName || 'Scotiabank', padX + 46, leftY + 230)
-      addSelectableText(business.bankName || 'Scotiabank', padX + 46, leftY + 230, 19)
+      ctx.font = '800 19px Inter, sans-serif'
+      ctx.fillText(business.bankName || 'Scotiabank', padX + 42, leftY + 222)
+      addSelectableText(business.bankName || 'Scotiabank', padX + 42, leftY + 222, 18)
 
       ctx.textAlign = 'right'
       ctx.fillStyle = '#64748b'
-      ctx.font = '600 18px Inter, sans-serif'
-      ctx.fillText(`Referencia: ${order.folio}`, padX + leftW - 22, leftY + 230)
-      addSelectableText(order.folio, padX + leftW - 140, leftY + 230, 18)
+      ctx.font = '600 17px Inter, sans-serif'
+      ctx.fillText(`Ref: ${order.folio}`, padX + 20 + infoAreaW, leftY + 222)
+      addSelectableText(order.folio, padX + 20 + infoAreaW - 120, leftY + 222, 17)
+
+      if (hasQr) {
+        ctx.textAlign = 'left'
+        ctx.fillStyle = effectiveCardUrl ? '#0369a1' : '#047857'
+        ctx.font = '700 14px Inter, sans-serif'
+        ctx.fillText(
+          effectiveCardUrl
+            ? '✓ SPEI (0%) + Pago con Tarjeta en QR'
+            : '✓ Escanea o toca el QR para abrir tu banco',
+          padX + 20,
+          leftY + 250,
+        )
+
+        // Tarjeta derecha con código QR nítido + enlace PDF clicable
+        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 12)
+        ctx.fillStyle = '#f8fafc'
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+
+        const qrSize = 136
+        const qrX = qrBoxX + (qrBoxW - qrSize) / 2
+        const qrY = qrBoxY + 10
+        drawQrCodeOnCanvas(ctx, bankBridgeUrl, qrX, qrY, qrSize)
+
+        ctx.textAlign = 'center'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 12px Inter, sans-serif'
+        ctx.fillText('ESCANEA PARA PAGAR', qrBoxX + qrBoxW / 2, qrBoxY + 164)
+
+        ctx.fillStyle = '#64748b'
+        ctx.font = '600 11px Inter, sans-serif'
+        ctx.fillText(
+          effectiveCardUrl ? 'SPEI · BANCOS · TARJETA' : 'SPEI · BANCOS MX',
+          qrBoxX + qrBoxW / 2,
+          qrBoxY + 181,
+        )
+
+        addClickableLink(qrBoxX, qrBoxY, qrBoxW, qrBoxH, bankBridgeUrl)
+      }
 
       leftY += bankH + 18
     }

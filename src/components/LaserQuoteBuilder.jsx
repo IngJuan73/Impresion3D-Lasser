@@ -134,6 +134,9 @@ export default function LaserQuoteBuilder({
   const [status, setStatus] = useState(editingOrder?.status || 'cotizado')
   const [deliveryDate, setDeliveryDate] = useState(editingOrder?.deliveryDate || '')
   const [generalNotes, setGeneralNotes] = useState(editingOrder?.generalNotes || '')
+  const [paymentLink, setPaymentLink] = useState(
+    editingOrder?.paymentLink || editingOrder?.totals?.paymentLink || '',
+  )
   const [items, setItems] = useState(editingOrder?.items || [])
   const [applyVolumeDiscount, setApplyVolumeDiscount] = useState(
     editingOrder?.applyVolumeDiscount ?? true,
@@ -456,6 +459,7 @@ export default function LaserQuoteBuilder({
       extraDiscountPercent,
       includeIva,
       depositAmount,
+      paymentLink,
     })
 
     const nowIso = new Date().toISOString()
@@ -466,6 +470,7 @@ export default function LaserQuoteBuilder({
       clientId,
       status,
       items: itemsList,
+      paymentLink: paymentLink.trim(),
       applyVolumeDiscount,
       extraDiscountPercent: Number(extraDiscountPercent) || 0,
       includeIva,
@@ -1369,6 +1374,23 @@ export default function LaserQuoteBuilder({
                 value={generalNotes}
                 onChange={(e) => setGeneralNotes(e.target.value)}
                 placeholder="Empaque para regalo, entrega en sucursal, factura..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                Link de pago con tarjeta para este pedido (opcional · Mercado Pago / Clip / Stripe)
+              </label>
+              <input
+                type="url"
+                value={paymentLink}
+                onChange={(e) => setPaymentLink(e.target.value)}
+                placeholder={
+                  business?.cardPaymentUrl
+                    ? `Por defecto usa el link general (${business.cardPaymentUrl})`
+                    : 'Ej. https://mpago.la/... (opcional, se integra en el QR del Puente Bancario)'
+                }
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
               />
             </div>

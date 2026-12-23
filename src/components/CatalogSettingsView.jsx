@@ -407,7 +407,7 @@ export default function CatalogSettingsView({
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-slate-300">
-                  URL pública de Ingeniebros 3D (para botón “Copiar CLABE” clicable dentro del PDF)
+                  URL pública de Ingeniebros 3D (para QR y botón “Puente Bancario” en el PDF)
                 </label>
                 <input
                   type="url"
@@ -415,8 +415,51 @@ export default function CatalogSettingsView({
                   onChange={(e) =>
                     setLocalBusiness({ ...localBusiness, publicUrl: e.target.value })
                   }
-                  placeholder="Ej. https://inventa-sys.com/ingeniebros-3d (si queda vacío usa la URL actual)"
+                  placeholder="Ej. https://inventa-sys.com/Ingeniebros3D (si queda vacío usa la URL actual)"
                   className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-300">
+                  Link de cobro con tarjeta (opcional · Mercado Pago / Clip / Stripe)
+                </label>
+                <input
+                  type="url"
+                  value={localBusiness.cardPaymentUrl || ''}
+                  onChange={(e) =>
+                    setLocalBusiness({ ...localBusiness, cardPaymentUrl: e.target.value })
+                  }
+                  placeholder="https://mpago.la/... o https://pago.clip.mx/..."
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-300">
+                  Etiqueta de pasarela de tarjeta
+                </label>
+                <input
+                  type="text"
+                  value={localBusiness.cardPaymentProvider || ''}
+                  onChange={(e) =>
+                    setLocalBusiness({ ...localBusiness, cardPaymentProvider: e.target.value })
+                  }
+                  placeholder="Ej. Mercado Pago / Clip"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2 flex items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs text-slate-200">
+                <div>
+                  <p className="font-bold text-amber-300">Puente Bancario (Bank Bridge) + QR en cotización</p>
+                  <p className="text-[11px] text-slate-400">
+                    Genera código QR escaneable y botón interactivo en el PDF para pagar por SPEI, abrir apps bancarias o pagar con tarjeta.
+                  </p>
+                </div>
+                <Switch
+                  id="catalog-bank-bridge-switch"
+                  checked={localBusiness.enableBankBridge !== false}
+                  onCheckedChange={(checked) =>
+                    setLocalBusiness({ ...localBusiness, enableBankBridge: checked })
+                  }
                 />
               </div>
             </div>

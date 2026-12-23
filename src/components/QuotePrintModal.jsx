@@ -3,13 +3,17 @@ import {
   Box,
   Check,
   Copy,
+  CreditCard,
   Download,
+  ExternalLink,
   Landmark,
+  Link2,
   Loader2,
   MessageCircle,
   Package,
   Printer,
   Puzzle,
+  QrCode,
   Sparkles,
   UserCheck,
   Wrench,
@@ -30,6 +34,12 @@ import {
   shareQuotePdfViaWhatsApp,
   triggerFileDownload,
 } from '../lib/generateQuotePdf'
+import {
+  buildBankBridgeUrl,
+  generateQrDataUrl,
+  getEffectiveCardPaymentUrl,
+  isBankBridgeEnabled,
+} from '../lib/bankBridge'
 import { copyTextToClipboard } from '../lib/clipboard'
 import {
   buildWhatsAppQuoteText,
@@ -67,9 +77,31 @@ function formatDateLong(dateObj) {
 export default function QuotePrintModal({ order, client, business, onClose }) {
   const [copied, setCopied] = useState(false)
   const [copiedClabe, setCopiedClabe] = useState(false)
+  const [copiedBridge, setCopiedBridge] = useState(false)
   const [includeBankInPdf, setIncludeBankInPdf] = useState(true)
   const [busyAction, setBusyAction] = useState('') // 'whatsapp' | 'pdf' | ''
   const [waHint, setWaHint] = useState('')
+  const [qrDataUrl, setQrDataUrl] = useState('')
+
+  const bankBridgeUrl =
+    order && isBankBridgeEnabled(business)
+      ? buildBankBridgeUrl({ order, client, business })
+      : ''
+  const effectiveCardUrl = order ? getEffectiveCardPaymentUrl(order, business) : ''
+
+  useEffect(() => {
+    let active = true
+    if (!bankBridgeUrl) {
+      setQrDataUrl('')
+      return
+    }
+    generateQrDataUrl(bankBridgeUrl, 240).then((url) => {
+      if (active) setQrDataUrl(url)
+    })
+    return () => {
+      active = false
+    }
+  }, [bankBridgeUrl])
 
   useEffect(() => {
     if (order) {
@@ -118,6 +150,17 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
       setTimeout(() => setCopiedClabe(false), 2000)
     } else {
       window.prompt('CLABE interbancaria:', cleanClabe)
+    }
+  }
+
+  const handleCopyBridgeLink = async () => {
+    if (!bankBridgeUrl) return
+    const ok = await copyTextToClipboard(bankBridgeUrl)
+    if (ok) {
+      setCopiedBridge(true)
+      setTimeout(() => setCopiedBridge(false), 2000)
+    } else {
+      window.prompt('Link de pago (Puente Bancario):', bankBridgeUrl)
     }
   }
 
@@ -272,17 +315,50 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
           </div>
         )}
 
-        {/* Toggle rápido del PDF con Switch shadcn/ui */}
+        {/* Toggle rápido del PDF con Switch shadcn/ui + Accesos Puente Bancario */}
         {hasBankInfo && (
-          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-2.5 text-xs text-slate-300">
-            <Switch
-              id="pdf-bank-switch"
-              checked={includeBankInPdf}
-              onCheckedChange={setIncludeBankInPdf}
-            />
-            <label htmlFor="pdf-bank-switch" className="cursor-pointer font-medium">
-              Incluir Datos Bancarios SPEI en el PDF
-            </label>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-2.5 text-xs text-slate-300">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="pdf-bank-switch"
+                checked={includeBankInPdf}
+                onCheckedChange={setIncludeBankInPdf}
+              />
+              <label htmlFor="pdf-bank-switch" className="cursor-pointer font-medium">
+                Incluir Datos Bancarios SPEI y QR Puente Bancario en el PDF
+              </label>
+            </div>
+            {bankBridgeUrl && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyBridgeLink}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/12 px-2.5 py-1 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/20"
+                >
+                  {copiedBridge ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      Link copiado
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3 w-3" />
+                      Copiar link de pago
+                    </>
+                  )}
+                </button>
+                <a
+                  href={bankBridgeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-amber-400/40 hover:text-white"
+                >
+                  <QrCode className="h-3 w-3 text-amber-400" />
+                  Probar Puente Bancario
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -848,92 +924,147 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                     <div className="flex items-center gap-2">
                       <Landmark className="h-4 w-4 text-amber-400" />
                       <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
-                        Datos Bancarios · Transferencia SPEI
+                        {bankBridgeUrl
+                          ? 'Datos Bancarios · Puente Bancario SPEI'
+                          : 'Datos Bancarios · Transferencia SPEI'}
                       </span>
                     </div>
-                    {business?.bankClabe && (
-                      <button
-                        type="button"
-                        onClick={handleCopyClabe}
-                        className="no-print inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
-                      >
-                        {copiedClabe ? (
-                          <>
-                            <Check className="h-3 w-3 text-emerald-400" />
-                            CLABE copiada
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" />
-                            Copiar CLABE
-                          </>
-                        )}
-                      </button>
-                    )}
+                    <div className="no-print flex items-center gap-1.5">
+                      {bankBridgeUrl && (
+                        <a
+                          href={bankBridgeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[10px] font-extrabold text-slate-950 transition hover:bg-amber-400"
+                        >
+                          Pagar ahora
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {business?.bankClabe && (
+                        <button
+                          type="button"
+                          onClick={handleCopyClabe}
+                          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
+                        >
+                          {copiedClabe ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-400" />
+                              CLABE copiada
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copiar CLABE
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 p-4 text-xs sm:grid-cols-2">
-                    {business?.bankHolder && (
-                      <div className="sm:col-span-2">
-                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          Titular de la cuenta
-                        </p>
-                        <p className="mt-0.5 text-sm font-extrabold text-slate-950">
-                          {business.bankHolder}
-                        </p>
-                      </div>
-                    )}
-
-                    {business?.bankClabe && (
-                      <div className="sm:col-span-2">
-                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          CLABE Interbancaria (18 dígitos)
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <p className="inline-block select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-sm font-extrabold tracking-wider text-slate-950">
-                            {String(business.bankClabe).replace(/\s+/g, '')}
+                  <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                    <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                      {business?.bankHolder && (
+                        <div className="sm:col-span-2">
+                          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                            Titular de la cuenta
                           </p>
-                          <button
-                            type="button"
-                            onClick={handleCopyClabe}
-                            className="no-print inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
-                          >
-                            {copiedClabe ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                Copiada
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                Copiar CLABE
-                              </>
-                            )}
-                          </button>
+                          <p className="mt-0.5 text-sm font-extrabold text-slate-950">
+                            {business.bankHolder}
+                          </p>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {business?.bankName && (
+                      {business?.bankClabe && (
+                        <div className="sm:col-span-2">
+                          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                            CLABE Interbancaria (18 dígitos)
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <p className="inline-block select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-sm font-extrabold tracking-wider text-slate-950">
+                              {String(business.bankClabe).replace(/\s+/g, '')}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={handleCopyClabe}
+                              className="no-print inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
+                            >
+                              {copiedClabe ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  Copiada
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copiar
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {business?.bankName && (
+                        <div>
+                          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                            Institución Bancaria
+                          </p>
+                          <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                            <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
+                            {business.bankName}
+                          </p>
+                        </div>
+                      )}
+
                       <div>
                         <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          Institución Bancaria
+                          Concepto / Referencia
                         </p>
-                        <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                          <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
-                          {business.bankName}
+                        <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">
+                          {order.folio}
                         </p>
                       </div>
-                    )}
 
-                    <div>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                        Concepto / Referencia
-                      </p>
-                      <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">
-                        {order.folio}
-                      </p>
+                      {effectiveCardUrl && (
+                        <div className="sm:col-span-2">
+                          <a
+                            href={effectiveCardUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-900 transition hover:bg-sky-100"
+                          >
+                            <CreditCard className="h-3.5 w-3.5 text-sky-600" />
+                            También aceptamos tarjeta ({business?.cardPaymentProvider || 'Link de pago'})
+                            <ExternalLink className="h-3 w-3 text-sky-600" />
+                          </a>
+                        </div>
+                      )}
                     </div>
+
+                    {/* Código QR Puente Bancario */}
+                    {bankBridgeUrl && qrDataUrl && (
+                      <a
+                        href={bankBridgeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-amber-400"
+                        title="Escanea o haz clic para abrir el Puente Bancario de pago"
+                      >
+                        <img
+                          src={qrDataUrl}
+                          alt="Código QR Puente Bancario"
+                          className="h-28 w-28 rounded-md bg-white p-1 shadow-xs"
+                        />
+                        <span className="mt-1.5 text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-900">
+                          Escanea para pagar
+                        </span>
+                        <span className="text-[9px] font-semibold text-slate-500">
+                          {effectiveCardUrl ? 'SPEI · Bancos · Tarjeta' : 'SPEI · Bancos MX'}
+                        </span>
+                      </a>
+                    )}
                   </div>
                 </div>
               )}

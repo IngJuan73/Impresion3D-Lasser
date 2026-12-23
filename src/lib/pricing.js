@@ -1,4 +1,5 @@
 import { getEngravingPositionLabel } from '../data/catalog'
+import { buildBankBridgeUrl, isBankBridgeEnabled } from './bankBridge'
 
 const mxnFormatter = new Intl.NumberFormat('es-MX', {
   style: 'currency',
@@ -139,6 +140,7 @@ export function calculateQuoteTotals({
   includeIva = false,
   depositAmount = 0,
   projectMeta = null,
+  paymentLink = '',
 }) {
   let totalUnits = 0
   let engravedUnits = 0
@@ -191,6 +193,8 @@ export function calculateQuoteTotals({
   const safeDeposit = Math.min(total, Math.max(0, Number(depositAmount) || 0))
   const balanceDue = Math.max(0, total - safeDeposit)
 
+  const cleanPaymentLink = String(paymentLink || '').trim()
+
   return {
     totalUnits,
     engravedUnits,
@@ -212,6 +216,7 @@ export function calculateQuoteTotals({
     depositAmount: safeDeposit,
     balanceDue,
     ...(projectMeta ? { projectMeta } : {}),
+    ...(cleanPaymentLink ? { paymentLink: cleanPaymentLink } : {}),
   }
 }
 
@@ -388,6 +393,9 @@ export function buildWhatsAppQuoteText(order, client, business) {
     })
 
     const cleanClabe = String(business?.bankClabe || '').replace(/\s+/g, '')
+    const bridgeUrl = isBankBridgeEnabled(business)
+      ? buildBankBridgeUrl({ order, client, business })
+      : ''
     const breakdownLines = [
       firstName ? `Hola *${firstName}* 👋` : 'Hola 👋',
       '',
@@ -406,8 +414,9 @@ export function buildWhatsAppQuoteText(order, client, business) {
       ...(business?.showBankDetailsInQuote !== false && cleanClabe
         ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
         : []),
+      ...(bridgeUrl ? [`• *Pagar fácil (Puente Bancario):* ${bridgeUrl}`] : []),
       '',
-      'En el PDF adjunto viene el desglose con imágenes por pieza, accesorios, vista de cómo se vería armada y datos bancarios.',
+      'En el PDF adjunto viene el desglose con imágenes por pieza, accesorios, vista de cómo se vería armada y código QR para pagar.',
       'Cualquier duda o ajuste, quedamos atentos 🙌',
       '',
       `— ${advisor} | *${brand}*`,
@@ -432,6 +441,9 @@ export function buildWhatsAppQuoteText(order, client, business) {
     .join('\n')
 
   const cleanClabe = String(business?.bankClabe || '').replace(/\s+/g, '')
+  const bridgeUrl = isBankBridgeEnabled(business)
+    ? buildBankBridgeUrl({ order, client, business })
+    : ''
   const lines = [
     firstName ? `Hola *${firstName}* 👋` : 'Hola 👋',
     '',
@@ -445,8 +457,9 @@ export function buildWhatsAppQuoteText(order, client, business) {
     ...(business?.showBankDetailsInQuote !== false && cleanClabe
       ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
       : []),
+    ...(bridgeUrl ? [`• *Pagar fácil (Puente Bancario):* ${bridgeUrl}`] : []),
     '',
-    'En el PDF adjunto vienen los detalles completos y datos bancarios.',
+    'En el PDF adjunto vienen los detalles completos, QR de pago y datos bancarios.',
     'Cualquier duda o ajuste, quedamos atentos 🙌',
     '',
     `— ${advisor} | *${brand}*`,

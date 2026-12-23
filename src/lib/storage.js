@@ -200,6 +200,7 @@ export function loadStore() {
       ? parsed.orders.map((ord) => ({
           ...ord,
           projectMeta: ord.projectMeta || ord.totals?.projectMeta || null,
+          paymentLink: ord.paymentLink || ord.totals?.paymentLink || '',
           items: Array.isArray(ord.items)
             ? ord.items.map((it) => ({
                 ...it,

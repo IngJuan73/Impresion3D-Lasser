@@ -20,10 +20,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import CartDrawer from './components/CartDrawer'
+import BankBridgeLanding from './components/BankBridgeLanding'
 import CatalogSettingsView from './components/CatalogSettingsView'
 import ClientModal from './components/ClientModal'
 import ClientsFolderView from './components/ClientsFolderView'
-import CopyClabeLanding from './components/CopyClabeLanding'
 import ImageLightbox from './components/ImageLightbox'
 import Laser360Studio from './components/Laser360Studio'
 import LaserQuoteBuilder from './components/LaserQuoteBuilder'
@@ -81,8 +81,11 @@ function loadCart() {
 export default function App() {
   const urlParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
-  if (urlParams?.get('copiar-clabe') === '1' && urlParams.get('clabe')) {
-    return <CopyClabeLanding params={urlParams} />
+  if (
+    urlParams?.get('pagar') === '1' ||
+    (urlParams?.get('copiar-clabe') === '1' && urlParams.get('clabe'))
+  ) {
+    return <BankBridgeLanding params={urlParams} />
   }
   const startInAdmin = urlParams?.get('admin') === '1'
   const rawTab = urlParams?.get('tab') || ''
@@ -493,6 +496,7 @@ function StudioApp({
       id: createId('item'),
     }))
     const projectMeta = order.projectMeta || order.totals?.projectMeta || null
+    const paymentLink = order.paymentLink || order.totals?.paymentLink || ''
     const totals = calculateQuoteTotals({
       items: duplicatedItems,
       applyVolumeDiscount: order.applyVolumeDiscount,
@@ -501,6 +505,7 @@ function StudioApp({
       includeIva: order.includeIva,
       depositAmount: 0,
       projectMeta,
+      paymentLink,
     })
     const cloned = {
       ...order,
@@ -510,6 +515,7 @@ function StudioApp({
       status: 'cotizado',
       items: duplicatedItems,
       projectMeta,
+      paymentLink,
       depositAmount: 0,
       totals,
       createdAt: nowIso,
@@ -553,6 +559,7 @@ function StudioApp({
     let updatedOrder = null
     if (targetOrder) {
       const projectMeta = targetOrder.projectMeta || targetOrder.totals?.projectMeta || null
+      const paymentLink = targetOrder.paymentLink || targetOrder.totals?.paymentLink || ''
       const nextTotals = calculateQuoteTotals({
         items: targetOrder.items,
         applyVolumeDiscount: targetOrder.applyVolumeDiscount,
@@ -561,10 +568,12 @@ function StudioApp({
         includeIva: targetOrder.includeIva,
         depositAmount: newDepositAmount,
         projectMeta,
+        paymentLink,
       })
       updatedOrder = {
         ...targetOrder,
         projectMeta,
+        paymentLink,
         depositAmount: nextTotals.depositAmount,
         totals: nextTotals,
         updatedAt: new Date().toISOString(),
