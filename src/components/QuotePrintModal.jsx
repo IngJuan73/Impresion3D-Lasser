@@ -328,7 +328,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                 onCheckedChange={setIncludeBankInPdf}
               />
               <label htmlFor="pdf-bank-switch" className="cursor-pointer font-medium">
-                Incluir Datos Bancarios SPEI y QR Puente Bancario en el PDF
+                Incluir Datos Bancarios SPEI y QR de Mercado Pago en el PDF
               </label>
             </div>
             {bankBridgeUrl && (
@@ -346,7 +346,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                   ) : (
                     <>
                       <Link2 className="h-3 w-3" />
-                      Copiar link de pago
+                      Copiar link Mercado Pago
                     </>
                   )}
                 </button>
@@ -356,8 +356,8 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-amber-400/40 hover:text-white"
                 >
-                  <QrCode className="h-3 w-3 text-amber-400" />
-                  Probar Puente Bancario
+                  <QrCode className="h-3 w-3 text-[#00b1ea]" />
+                  Probar pago Mercado Pago
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
@@ -928,7 +928,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                       <Landmark className="h-4 w-4 text-amber-400" />
                       <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
                         {bankBridgeUrl
-                          ? 'Datos Bancarios · Puente Bancario SPEI'
+                          ? 'Datos Bancarios SPEI · Pago con Mercado Pago'
                           : 'Datos Bancarios · Transferencia SPEI'}
                       </span>
                     </div>
@@ -938,9 +938,9 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                           href={bankBridgeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[10px] font-extrabold text-slate-950 transition hover:bg-amber-400"
+                          className="inline-flex items-center gap-1 rounded-md bg-[#009ee3] px-2.5 py-1 text-[10px] font-extrabold text-white transition hover:bg-[#00b1ea]"
                         >
-                          Pagar ahora
+                          Pagar con Mercado Pago
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
@@ -1065,12 +1065,8 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                         <span className="mt-1.5 text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-900">
                           Escanea para pagar
                         </span>
-                        <span className="text-[9px] font-semibold text-slate-500">
-                          {mpAutoEnabled
-                            ? 'Mercado Pago · SPEI'
-                            : effectiveCardUrl
-                              ? 'SPEI · Bancos · Tarjeta'
-                              : 'SPEI · Bancos MX'}
+                        <span className="text-[9px] font-bold text-[#007eb5]">
+                          Mercado Pago
                         </span>
                       </a>
                     )}

@@ -1640,19 +1640,6 @@ export default function BreakdownQuoteBuilder({
                 placeholder="Empaque, envío, entrega en taller, factura..."
               />
             </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Link de pago con tarjeta para este pedido (opcional · Mercado Pago / Clip / Stripe)</Label>
-              <Input
-                type="url"
-                value={paymentLink}
-                onChange={(e) => setPaymentLink(e.target.value)}
-                placeholder={
-                  business?.cardPaymentUrl
-                    ? `Por defecto usa el link general (${business.cardPaymentUrl})`
-                    : 'Ej. https://mpago.la/... (opcional, se integra en el QR del Puente Bancario)'
-                }
-              />
-            </div>
           </div>
         </div>
 

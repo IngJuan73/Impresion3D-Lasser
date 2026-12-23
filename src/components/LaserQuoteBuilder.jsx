@@ -1377,23 +1377,6 @@ export default function LaserQuoteBuilder({
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
               />
             </div>
-
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                Link de pago con tarjeta para este pedido (opcional · Mercado Pago / Clip / Stripe)
-              </label>
-              <input
-                type="url"
-                value={paymentLink}
-                onChange={(e) => setPaymentLink(e.target.value)}
-                placeholder={
-                  business?.cardPaymentUrl
-                    ? `Por defecto usa el link general (${business.cardPaymentUrl})`
-                    : 'Ej. https://mpago.la/... (opcional, se integra en el QR del Puente Bancario)'
-                }
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
           </div>
         </div>
 

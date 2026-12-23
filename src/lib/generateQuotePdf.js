@@ -1282,25 +1282,29 @@ export async function generateQuotePdfFile({
       ctx.font = '800 16px Inter, sans-serif'
       ctx.fillText(
         bankBridgeUrl
-          ? 'DATOS BANCARIOS · PUENTE BANCARIO SPEI'
+          ? 'DATOS BANCARIOS SPEI · MERCADO PAGO'
           : 'DATOS BANCARIOS · TRANSFERENCIA SPEI',
         padX + 20,
         leftY + 32,
       )
 
-      // Botón interactivo real "PAGAR AHORA ↗" clicable dentro del PDF (/Subtype /Link)
+      // Botón interactivo real clicable dentro del PDF (/Subtype /Link)
       const bridgeLink = bankBridgeUrl || buildCopyClabeLinkUrl(business, order)
-      const btnW = 178
+      const btnW = 198
       const btnH = 30
       const btnX = padX + leftW - btnW - 14
       const btnY = leftY + 11
       drawRoundedRect(ctx, btnX, btnY, btnW, btnH, 8)
-      ctx.fillStyle = '#f59e0b'
+      ctx.fillStyle = bankBridgeUrl ? '#009ee3' : '#f59e0b'
       ctx.fill()
       ctx.textAlign = 'center'
-      ctx.fillStyle = '#090d16'
-      ctx.font = '800 14px Inter, sans-serif'
-      ctx.fillText(bankBridgeUrl ? 'PAGAR AHORA ↗' : 'COPIAR CLABE ↗', btnX + btnW / 2, btnY + 20)
+      ctx.fillStyle = bankBridgeUrl ? '#ffffff' : '#090d16'
+      ctx.font = '800 13px Inter, sans-serif'
+      ctx.fillText(
+        bankBridgeUrl ? 'PAGAR MERCADO PAGO ↗' : 'COPIAR CLABE ↗',
+        btnX + btnW / 2,
+        btnY + 20,
+      )
       addClickableLink(btnX, btnY, btnW, btnH, bridgeLink)
 
       const hasQr = Boolean(bankBridgeUrl)
@@ -1353,14 +1357,10 @@ export async function generateQuotePdfFile({
 
       if (hasQr) {
         ctx.textAlign = 'left'
-        ctx.fillStyle = hasCardPayment ? '#0369a1' : '#047857'
+        ctx.fillStyle = '#0369a1'
         ctx.font = '700 14px Inter, sans-serif'
         ctx.fillText(
-          mpAutoEnabled
-            ? '✓ Mercado Pago (Tarjeta/OXXO) + SPEI en QR'
-            : effectiveCardUrl
-              ? '✓ SPEI (0%) + Pago con Tarjeta en QR'
-              : '✓ Escanea o toca el QR para abrir tu banco',
+          '✓ Escanea el QR para pagar con Mercado Pago (Tarjeta/MSI/OXXO)',
           padX + 20,
           leftY + 250,
         )
@@ -1383,17 +1383,9 @@ export async function generateQuotePdfFile({
         ctx.font = '800 12px Inter, sans-serif'
         ctx.fillText('ESCANEA PARA PAGAR', qrBoxX + qrBoxW / 2, qrBoxY + 164)
 
-        ctx.fillStyle = '#64748b'
-        ctx.font = '600 11px Inter, sans-serif'
-        ctx.fillText(
-          mpAutoEnabled
-            ? 'MERCADO PAGO · SPEI'
-            : effectiveCardUrl
-              ? 'SPEI · BANCOS · TARJETA'
-              : 'SPEI · BANCOS MX',
-          qrBoxX + qrBoxW / 2,
-          qrBoxY + 181,
-        )
+        ctx.fillStyle = '#007eb5'
+        ctx.font = '800 11px Inter, sans-serif'
+        ctx.fillText('MERCADO PAGO', qrBoxX + qrBoxW / 2, qrBoxY + 181)
 
         addClickableLink(qrBoxX, qrBoxY, qrBoxW, qrBoxH, bankBridgeUrl)
       }

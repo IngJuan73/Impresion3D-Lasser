@@ -414,7 +414,7 @@ export function buildWhatsAppQuoteText(order, client, business) {
       ...(business?.showBankDetailsInQuote !== false && cleanClabe
         ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
         : []),
-      ...(bridgeUrl ? [`• *Pagar fácil (Puente Bancario):* ${bridgeUrl}`] : []),
+      ...(bridgeUrl ? [`• *Pagar con Mercado Pago:* ${bridgeUrl}`] : []),
       '',
       'En el PDF adjunto viene el desglose con imágenes por pieza, accesorios, vista de cómo se vería armada y código QR para pagar.',
       'Cualquier duda o ajuste, quedamos atentos 🙌',
@@ -457,7 +457,7 @@ export function buildWhatsAppQuoteText(order, client, business) {
     ...(business?.showBankDetailsInQuote !== false && cleanClabe
       ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
       : []),
-    ...(bridgeUrl ? [`• *Pagar fácil (Puente Bancario):* ${bridgeUrl}`] : []),
+    ...(bridgeUrl ? [`• *Pagar con Mercado Pago:* ${bridgeUrl}`] : []),
     '',
     'En el PDF adjunto vienen los detalles completos, QR de pago y datos bancarios.',
     'Cualquier duda o ajuste, quedamos atentos 🙌',
