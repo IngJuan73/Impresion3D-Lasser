@@ -1252,7 +1252,7 @@ export async function generateQuotePdfFile({
   const obsSectionH = obsLines.length > 0 ? 32 + obsLines.length * 25 + 18 : 0
   const termsSectionH = totalBulletLines > 0 ? 32 + totalBulletLines * 25 + (wrappedBullets.length - 1) * 6 : 0
   const condH = 28 + obsSectionH + termsSectionH + 16
-  const bankH = hasBank ? (bankBridgeUrl ? 268 : 248) : 0
+  const bankH = hasBank ? (bankBridgeUrl ? 292 : 248) : 0
   const leftTotalH = (hasBank ? bankH + 18 : 0) + condH
   const bottomBlockH = Math.max(leftTotalH, 420)
   ensureSpace(bottomBlockH + 128)
@@ -1269,125 +1269,162 @@ export async function generateQuotePdfFile({
       ctx.lineWidth = 2
       ctx.stroke()
 
-      // Barra oscura Datos Bancarios + Puente Bancario
+      // Barra oscura Formas de Pago (limpia, 1 sola línea sin botones repetidos)
       ctx.save()
       drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
       ctx.clip()
       ctx.fillStyle = '#090d16'
-      ctx.fillRect(padX, leftY, leftW, 52)
+      ctx.fillRect(padX, leftY, leftW, 50)
       ctx.restore()
 
       ctx.textAlign = 'left'
       ctx.fillStyle = '#fbbf24'
       ctx.font = '800 16px Inter, sans-serif'
+      ctx.fillText('FORMAS DE PAGO', padX + 20, leftY + 31)
+
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#cbd5e1'
+      ctx.font = '600 13px Inter, sans-serif'
       ctx.fillText(
         bankBridgeUrl
-          ? 'DATOS BANCARIOS SPEI · MERCADO PAGO'
-          : 'DATOS BANCARIOS · TRANSFERENCIA SPEI',
-        padX + 20,
-        leftY + 32,
+          ? 'SPEI (Sin comisión) · Mercado Pago (Con comisión)'
+          : 'Transferencia Bancaria SPEI',
+        padX + leftW - 20,
+        leftY + 31,
       )
-
-      // Botón interactivo real clicable dentro del PDF (/Subtype /Link)
-      const bridgeLink = bankBridgeUrl || buildCopyClabeLinkUrl(business, order)
-      const btnW = 198
-      const btnH = 30
-      const btnX = padX + leftW - btnW - 14
-      const btnY = leftY + 11
-      drawRoundedRect(ctx, btnX, btnY, btnW, btnH, 8)
-      ctx.fillStyle = bankBridgeUrl ? '#009ee3' : '#f59e0b'
-      ctx.fill()
-      ctx.textAlign = 'center'
-      ctx.fillStyle = bankBridgeUrl ? '#ffffff' : '#090d16'
-      ctx.font = '800 13px Inter, sans-serif'
-      ctx.fillText(
-        bankBridgeUrl ? 'PAGAR MERCADO PAGO ↗' : 'COPIAR CLABE ↗',
-        btnX + btnW / 2,
-        btnY + 20,
-      )
-      addClickableLink(btnX, btnY, btnW, btnH, bridgeLink)
 
       const hasQr = Boolean(bankBridgeUrl)
-      const qrBoxW = hasQr ? 162 : 0
-      const qrBoxH = 192
-      const qrBoxX = padX + leftW - qrBoxW - 16
-      const qrBoxY = leftY + 64
-      const infoAreaW = hasQr ? qrBoxX - (padX + 20) - 16 : leftW - 44
+      const bridgeLink = bankBridgeUrl || buildCopyClabeLinkUrl(business, order)
+      const splitX = hasQr ? padX + Math.round(leftW * 0.61) : padX + leftW
+      const infoAreaW = splitX - (padX + 20) - 18
+
+      // --- COLUMNA IZQUIERDA: OPCIÓN 1 · TRANSFERENCIA SPEI (SIN COMISIÓN) ---
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 14px Inter, sans-serif'
+      ctx.fillText('OPCIÓN 1 · TRANSFERENCIA SPEI', padX + 20, leftY + 78)
+
+      // Pill verde "SIN COMISIÓN"
+      const freePillW = 112
+      drawRoundedRect(ctx, padX + 20 + infoAreaW - freePillW, leftY + 60, freePillW, 24, 12)
+      ctx.fillStyle = '#ecfdf5'
+      ctx.fill()
+      ctx.strokeStyle = '#a7f3d0'
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#047857'
+      ctx.font = '800 11px Inter, sans-serif'
+      ctx.fillText('SIN COMISIÓN', padX + 20 + infoAreaW - freePillW / 2, leftY + 76)
 
       ctx.textAlign = 'left'
       ctx.fillStyle = '#94a3b8'
-      ctx.font = '700 14px Inter, sans-serif'
-      ctx.fillText('TITULAR DE LA CUENTA', padX + 20, leftY + 80)
+      ctx.font = '700 13px Inter, sans-serif'
+      ctx.fillText('TITULAR DE LA CUENTA', padX + 20, leftY + 108)
       ctx.fillStyle = '#0f172a'
-      ctx.font = '800 21px Inter, sans-serif'
-      ctx.fillText((business.bankHolder || '').slice(0, hasQr ? 32 : 44), padX + 20, leftY + 106)
-      addSelectableText(business.bankHolder, padX + 20, leftY + 106, 20)
+      ctx.font = '800 19px Inter, sans-serif'
+      ctx.fillText((business.bankHolder || '').slice(0, hasQr ? 29 : 44), padX + 20, leftY + 132)
+      addSelectableText(business.bankHolder, padX + 20, leftY + 132, 18)
 
       ctx.fillStyle = '#94a3b8'
-      ctx.font = '700 14px Inter, sans-serif'
-      ctx.fillText('CLABE INTERBANCARIA (18 DÍGITOS)', padX + 20, leftY + 138)
+      ctx.font = '700 13px Inter, sans-serif'
+      ctx.fillText('CLABE INTERBANCARIA (18 DÍGITOS)', padX + 20, leftY + 162)
 
       const cleanClabeDigits = String(business.bankClabe || '').replace(/\s+/g, '')
-      drawRoundedRect(ctx, padX + 20, leftY + 148, infoAreaW, 44, 10)
+      drawRoundedRect(ctx, padX + 20, leftY + 172, infoAreaW, 42, 10)
       ctx.fillStyle = '#f8fafc'
       ctx.fill()
       ctx.strokeStyle = '#cbd5e1'
       ctx.stroke()
       ctx.fillStyle = '#0f172a'
-      ctx.font = hasQr ? '800 22px "JetBrains Mono", monospace' : '800 25px "JetBrains Mono", monospace'
-      ctx.fillText(cleanClabeDigits, padX + 32, leftY + 178)
-      addSelectableText(cleanClabeDigits, padX + 32, leftY + 178, hasQr ? 22 : 25)
-      addClickableLink(padX + 20, leftY + 148, infoAreaW, 44, bridgeLink)
+      ctx.font = hasQr ? '800 20px "JetBrains Mono", monospace' : '800 24px "JetBrains Mono", monospace'
+      ctx.fillText(cleanClabeDigits, padX + 32, leftY + 200)
+      addSelectableText(cleanClabeDigits, padX + 32, leftY + 200, hasQr ? 20 : 24)
 
       ctx.fillStyle = '#dc2626'
       ctx.beginPath()
-      ctx.arc(padX + 28, leftY + 216, 6, 0, Math.PI * 2)
+      ctx.arc(padX + 28, leftY + 240, 5.5, 0, Math.PI * 2)
       ctx.fill()
 
       ctx.fillStyle = '#0f172a'
-      ctx.font = '800 19px Inter, sans-serif'
-      ctx.fillText(business.bankName || 'Scotiabank', padX + 42, leftY + 222)
-      addSelectableText(business.bankName || 'Scotiabank', padX + 42, leftY + 222, 18)
+      ctx.font = '800 17px Inter, sans-serif'
+      ctx.fillText(business.bankName || 'Scotiabank', padX + 42, leftY + 246)
+      addSelectableText(business.bankName || 'Scotiabank', padX + 42, leftY + 246, 17)
 
       ctx.textAlign = 'right'
       ctx.fillStyle = '#64748b'
-      ctx.font = '600 17px Inter, sans-serif'
-      ctx.fillText(`Ref: ${order.folio}`, padX + 20 + infoAreaW, leftY + 222)
-      addSelectableText(order.folio, padX + 20 + infoAreaW - 120, leftY + 222, 17)
+      ctx.font = '700 15px Inter, sans-serif'
+      ctx.fillText(`Ref: ${order.folio}`, padX + 20 + infoAreaW, leftY + 246)
+      addSelectableText(order.folio, padX + 20 + infoAreaW - 110, leftY + 246, 15)
 
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#64748b'
+      ctx.font = '500 13px Inter, sans-serif'
+      ctx.fillText('Pago directo sin cargos extra.', padX + 20, leftY + 274)
+
+      // --- COLUMNA DERECHA: OPCIÓN 2 · MERCADO PAGO (QR + CON COMISIÓN) ---
       if (hasQr) {
-        ctx.textAlign = 'left'
-        ctx.fillStyle = '#0369a1'
-        ctx.font = '700 14px Inter, sans-serif'
-        ctx.fillText(
-          '✓ Escanea el QR para pagar con Mercado Pago (Tarjeta/MSI/OXXO)',
-          padX + 20,
-          leftY + 250,
-        )
+        const rightColW = padX + leftW - splitX
+        const rightCenterX = splitX + rightColW / 2
 
-        // Tarjeta derecha con código QR nítido + enlace PDF clicable
-        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 12)
+        // Fondo suave columna derecha + divisor vertical
+        ctx.save()
+        drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
+        ctx.clip()
         ctx.fillStyle = '#f8fafc'
-        ctx.fill()
-        ctx.strokeStyle = '#cbd5e1'
-        ctx.lineWidth = 1.6
+        ctx.fillRect(splitX, leftY + 50, rightColW, bankH - 50)
+        ctx.restore()
+
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(splitX, leftY + 50)
+        ctx.lineTo(splitX, leftY + bankH)
         ctx.stroke()
 
-        const qrSize = 136
-        const qrX = qrBoxX + (qrBoxW - qrSize) / 2
-        const qrY = qrBoxY + 10
-        drawQrCodeOnCanvas(ctx, bankBridgeUrl, qrX, qrY, qrSize)
-
         ctx.textAlign = 'center'
-        ctx.fillStyle = '#0f172a'
-        ctx.font = '800 12px Inter, sans-serif'
-        ctx.fillText('ESCANEA PARA PAGAR', qrBoxX + qrBoxW / 2, qrBoxY + 164)
-
         ctx.fillStyle = '#007eb5'
-        ctx.font = '800 11px Inter, sans-serif'
-        ctx.fillText('MERCADO PAGO', qrBoxX + qrBoxW / 2, qrBoxY + 181)
+        ctx.font = '800 13px Inter, sans-serif'
+        ctx.fillText('OPCIÓN 2 · MERCADO PAGO', rightCenterX, leftY + 75)
 
-        addClickableLink(qrBoxX, qrBoxY, qrBoxW, qrBoxH, bankBridgeUrl)
+        // Pill ámbar "CON COMISIÓN MP (+4% APROX.)"
+        const feePillW = rightColW - 28
+        drawRoundedRect(ctx, splitX + 14, leftY + 83, feePillW, 23, 11)
+        ctx.fillStyle = '#fffbeb'
+        ctx.fill()
+        ctx.strokeStyle = '#fcd34d'
+        ctx.lineWidth = 1.4
+        ctx.stroke()
+        ctx.fillStyle = '#92400e'
+        ctx.font = '800 11px Inter, sans-serif'
+        ctx.fillText('CON COMISIÓN MP (+4% APROX.)', rightCenterX, leftY + 99)
+
+        // Marco blanco + QR nítido
+        const qrFrameSize = 128
+        const qrFrameX = rightCenterX - qrFrameSize / 2
+        const qrFrameY = leftY + 114
+        drawRoundedRect(ctx, qrFrameX, qrFrameY, qrFrameSize, qrFrameSize, 10)
+        ctx.fillStyle = '#ffffff'
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        drawQrCodeOnCanvas(ctx, bankBridgeUrl, qrFrameX + 6, qrFrameY + 6, qrFrameSize - 12)
+
+        // Botón azul clicable "PAGAR CON MERCADO PAGO ↗"
+        const mpBtnW = rightColW - 28
+        const mpBtnH = 28
+        const mpBtnX = splitX + 14
+        const mpBtnY = leftY + 250
+        drawRoundedRect(ctx, mpBtnX, mpBtnY, mpBtnW, mpBtnH, 8)
+        ctx.fillStyle = '#009ee3'
+        ctx.fill()
+        ctx.fillStyle = '#ffffff'
+        ctx.font = '800 11px Inter, sans-serif'
+        ctx.fillText('ESCANEA O TOCA · TARJETA / OXXO ↗', rightCenterX, mpBtnY + 18)
+
+        // Toda la columna derecha de Mercado Pago es clicable en el PDF
+        addClickableLink(splitX + 8, leftY + 56, rightColW - 16, bankH - 64, bridgeLink)
       }
 
       leftY += bankH + 18

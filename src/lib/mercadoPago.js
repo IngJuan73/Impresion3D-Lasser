@@ -1,5 +1,19 @@
 import { assetUrl } from './assets'
 
+// Tarifas estándar Mercado Pago México Checkout Pro (dinero al instante: 3.49% + $4.00 MXN + 16% IVA sobre comisión)
+const MP_RATE_WITH_IVA = 0.0349 * 1.16 // 0.040484 (~4.05%)
+const MP_FIXED_WITH_IVA = 4.0 * 1.16 // 4.64 MXN
+
+export function calculateMercadoPagoGross(netAmount) {
+  const net = Math.max(0, Math.round(Number(netAmount || 0) * 100) / 100)
+  if (!(net > 0)) {
+    return { netAmount: 0, feeAmount: 0, grossAmount: 0 }
+  }
+  const gross = Math.round(((net + MP_FIXED_WITH_IVA) / (1 - MP_RATE_WITH_IVA)) * 100) / 100
+  const fee = Math.max(0, Math.round((gross - net) * 100) / 100)
+  return { netAmount: net, feeAmount: fee, grossAmount: gross }
+}
+
 export function isMercadoPagoRuntimeEnabled() {
   if (typeof window === 'undefined') return false
   return Boolean(window.__ING3D_ENV__?.mpEnabled)
@@ -26,6 +40,7 @@ export async function createMercadoPagoCheckout({
   folio,
   brand,
   amount,
+  netAmount,
   paymentType,
   clientName,
   clientEmail,
@@ -41,6 +56,7 @@ export async function createMercadoPagoCheckout({
       folio,
       brand,
       amount,
+      netAmount,
       paymentType,
       clientName,
       clientEmail,

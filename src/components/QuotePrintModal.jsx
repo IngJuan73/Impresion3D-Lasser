@@ -923,75 +923,54 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
             <div className="space-y-3.5 md:col-span-7">
               {showBankDetails && (
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 px-4 py-2.5 text-white">
+                  <div className="flex items-center justify-between gap-2 bg-slate-950 px-4 py-2.5 text-white">
                     <div className="flex items-center gap-2">
-                      <Landmark className="h-4 w-4 text-amber-400" />
+                      <Landmark className="h-4 w-4 shrink-0 text-amber-400" />
                       <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
-                        {bankBridgeUrl
-                          ? 'Datos Bancarios SPEI · Pago con Mercado Pago'
-                          : 'Datos Bancarios · Transferencia SPEI'}
+                        Formas de Pago
                       </span>
                     </div>
-                    <div className="no-print flex items-center gap-1.5">
-                      {bankBridgeUrl && (
-                        <a
-                          href={bankBridgeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md bg-[#009ee3] px-2.5 py-1 text-[10px] font-extrabold text-white transition hover:bg-[#00b1ea]"
-                        >
-                          Pagar con Mercado Pago
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                      {business?.bankClabe && (
-                        <button
-                          type="button"
-                          onClick={handleCopyClabe}
-                          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white transition hover:bg-white/20"
-                        >
-                          {copiedClabe ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-400" />
-                              CLABE copiada
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" />
-                              Copiar CLABE
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
+                    <span className="text-[10px] font-semibold text-slate-300">
+                      {bankBridgeUrl ? 'SPEI (Sin comisión) · Mercado Pago (Con comisión)' : 'Transferencia SPEI'}
+                    </span>
                   </div>
 
-                  <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                    <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-12 sm:divide-x sm:divide-y-0">
+                    {/* Opción 1: Transferencia SPEI (Sin comisión) */}
+                    <div className={`space-y-3 p-4 text-xs ${bankBridgeUrl ? 'sm:col-span-7' : 'sm:col-span-12'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-900">
+                          Opción 1 · Transferencia SPEI
+                        </span>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-extrabold uppercase text-emerald-700">
+                          Sin comisión
+                        </span>
+                      </div>
+
                       {business?.bankHolder && (
-                        <div className="sm:col-span-2">
+                        <div>
                           <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
                             Titular de la cuenta
                           </p>
-                          <p className="mt-0.5 text-sm font-extrabold text-slate-950">
+                          <p className="mt-0.5 text-[13px] font-extrabold text-slate-950">
                             {business.bankHolder}
                           </p>
                         </div>
                       )}
 
                       {business?.bankClabe && (
-                        <div className="sm:col-span-2">
+                        <div>
                           <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
                             CLABE Interbancaria (18 dígitos)
                           </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <p className="inline-block select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-sm font-extrabold tracking-wider text-slate-950">
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <p className="min-w-0 flex-1 select-all rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-[13px] font-extrabold tracking-wide text-slate-950">
                               {String(business.bankClabe).replace(/\s+/g, '')}
                             </p>
                             <button
                               type="button"
                               onClick={handleCopyClabe}
-                              className="no-print inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
+                              className="no-print inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
                             >
                               {copiedClabe ? (
                                 <>
@@ -1009,66 +988,74 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                         </div>
                       )}
 
-                      {business?.bankName && (
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        {business?.bankName && (
+                          <div>
+                            <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                              Banco
+                            </p>
+                            <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                              <span className="h-2 w-2 rounded-full bg-red-600" />
+                              {business.bankName}
+                            </p>
+                          </div>
+                        )}
                         <div>
                           <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                            Institución Bancaria
+                            Concepto / Folio
                           </p>
-                          <p className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                            <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
-                            {business.bankName}
+                          <p className="mt-0.5 font-mono text-xs font-extrabold text-slate-900">
+                            {order.folio}
                           </p>
                         </div>
-                      )}
-
-                      <div>
-                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          Concepto / Referencia
-                        </p>
-                        <p className="mt-0.5 font-mono text-sm font-extrabold text-slate-900">
-                          {order.folio}
-                        </p>
                       </div>
-
-                      {hasCardPayment && (
-                        <div className="sm:col-span-2">
-                          <a
-                            href={mpAutoEnabled ? bankBridgeUrl : effectiveCardUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-900 transition hover:bg-sky-100"
-                          >
-                            <CreditCard className="h-3.5 w-3.5 text-sky-600" />
-                            {mpAutoEnabled
-                              ? 'Paga con Tarjeta, MSI u OXXO vía Mercado Pago'
-                              : `También aceptamos tarjeta (${business?.cardPaymentProvider || 'Link de pago'})`}
-                            <ExternalLink className="h-3 w-3 text-sky-600" />
-                          </a>
-                        </div>
-                      )}
                     </div>
 
-                    {/* Código QR Puente Bancario */}
-                    {bankBridgeUrl && qrDataUrl && (
-                      <a
-                        href={bankBridgeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-center transition hover:border-amber-400"
-                        title="Escanea o haz clic para abrir el Puente Bancario de pago"
-                      >
-                        <img
-                          src={qrDataUrl}
-                          alt="Código QR Puente Bancario"
-                          className="h-28 w-28 rounded-md bg-white p-1 shadow-xs"
-                        />
-                        <span className="mt-1.5 text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-900">
-                          Escanea para pagar
-                        </span>
-                        <span className="text-[9px] font-bold text-[#007eb5]">
-                          Mercado Pago
-                        </span>
-                      </a>
+                    {/* Opción 2: Mercado Pago (QR + Link · Con comisión) */}
+                    {bankBridgeUrl && (
+                      <div className="flex flex-col items-center justify-between gap-2.5 bg-slate-50/75 p-4 text-center sm:col-span-5">
+                        <div className="space-y-1">
+                          <span className="block text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#007eb5]">
+                            Opción 2 · Mercado Pago
+                          </span>
+                          <span className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase text-amber-800">
+                            Con comisión MP (+4% aprox.)
+                          </span>
+                        </div>
+
+                        {qrDataUrl && (
+                          <a
+                            href={bankBridgeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs transition hover:border-[#009ee3]"
+                            title="Escanea o haz clic para pagar con Mercado Pago"
+                          >
+                            <img
+                              src={qrDataUrl}
+                              alt="Código QR Mercado Pago"
+                              className="h-24 w-24"
+                            />
+                          </a>
+                        )}
+
+                        <div className="space-y-1.5 w-full">
+                          <p className="text-[10px] leading-tight text-slate-600">
+                            <strong className="text-slate-900">Escanea el QR</strong> para pagar con
+                            Tarjeta, MSI u OXXO.
+                          </p>
+                          <a
+                            href={bankBridgeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="no-print inline-flex w-full items-center justify-center gap-1 rounded-lg bg-[#009ee3] px-2.5 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#00b1ea]"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            Pagar con Mercado Pago
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>

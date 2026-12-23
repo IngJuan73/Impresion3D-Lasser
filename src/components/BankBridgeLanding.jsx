@@ -12,6 +12,7 @@ import {
 import BrandLogo from './BrandLogo'
 import { parseBankBridgeParams } from '../lib/bankBridge'
 import {
+  calculateMercadoPagoGross,
   checkMercadoPagoStatus,
   createMercadoPagoCheckout,
   isMercadoPagoRuntimeEnabled,
@@ -52,6 +53,8 @@ export default function BankBridgeLanding({ params }) {
     if (payMode === 'total') return data.total
     return data.suggestedAmount || data.total
   }, [hasPartialDeposit, payMode, data.balanceDue, data.total, data.suggestedAmount])
+
+  const mpCalc = useMemo(() => calculateMercadoPagoGross(activeAmount), [activeAmount])
 
   const paymentModeLabel = useMemo(() => {
     if (hasPartialDeposit) return 'Saldo pendiente'
@@ -99,14 +102,15 @@ export default function BankBridgeLanding({ params }) {
   }, [params])
 
   const handlePayWithMercadoPago = async () => {
-    if (!(activeAmount > 0)) return
+    if (!(mpCalc.grossAmount > 0)) return
     setMpBusy(true)
     setMpError('')
     try {
       const res = await createMercadoPagoCheckout({
         folio: data.folio,
         brand: data.brand,
-        amount: activeAmount,
+        amount: mpCalc.grossAmount,
+        netAmount: mpCalc.netAmount,
         paymentType: paymentModeLabel,
         clientName: data.clientName,
         returnUrl: window.location.href,
@@ -315,13 +319,29 @@ export default function BankBridgeLanding({ params }) {
               </div>
 
               <p className="text-xs leading-relaxed text-slate-300">
-                Paga de forma segura con{' '}
+                Paga con{' '}
                 <strong className="text-white">
-                  tarjeta de débito, crédito, meses sin intereses, dinero en cuenta u OXXO
+                  tarjeta de débito, crédito, MSI, dinero en cuenta u OXXO
                 </strong>
-                . Tu pago se acredita automáticamente al folio{' '}
-                {data.folio ? <strong className="font-mono text-white">{data.folio}</strong> : ''}.
+                . Incluye la comisión de pasarela de Mercado Pago (3.49% + $4 + IVA).
               </p>
+
+              {mpCalc.grossAmount > 0 && (
+                <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-slate-950/75 p-3 text-xs tabular-nums">
+                  <div className="flex items-center justify-between text-slate-300">
+                    <span>{paymentModeLabel} (cotización)</span>
+                    <span className="font-semibold text-white">{formatMXN(mpCalc.netAmount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-amber-200/90">
+                    <span>Comisión Mercado Pago (con IVA)</span>
+                    <span className="font-semibold">+{formatMXN(mpCalc.feeAmount)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-white/[0.08] pt-1.5 text-sm font-extrabold text-white">
+                    <span>Total a pagar en Mercado Pago</span>
+                    <span className="font-mono text-[#67d4ff]">{formatMXN(mpCalc.grossAmount)}</span>
+                  </div>
+                </div>
+              )}
 
               {mpError && (
                 <p className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
@@ -334,7 +354,7 @@ export default function BankBridgeLanding({ params }) {
                   <Loader2 className="h-4 w-4 animate-spin text-[#00b1ea]" />
                   Conectando con Mercado Pago...
                 </div>
-              ) : mpStatus.configured && activeAmount > 0 ? (
+              ) : mpStatus.configured && mpCalc.grossAmount > 0 ? (
                 <button
                   type="button"
                   disabled={mpBusy}
@@ -349,7 +369,7 @@ export default function BankBridgeLanding({ params }) {
                   ) : (
                     <>
                       <CreditCard className="h-4 w-4" />
-                      Pagar {formatMXN(activeAmount)} con Mercado Pago
+                      Pagar {formatMXN(mpCalc.grossAmount)} con Mercado Pago
                       <ExternalLink className="h-3.5 w-3.5" />
                     </>
                   )}
@@ -359,6 +379,10 @@ export default function BankBridgeLanding({ params }) {
                   Mercado Pago está temporalmente no disponible. Contáctanos por WhatsApp para completar tu pago.
                 </div>
               )}
+
+              <p className="text-center text-[11px] text-slate-400">
+                Sin comisión pagando por transferencia SPEI con la CLABE de tu cotización.
+              </p>
             </div>
 
             {/* Confirmación rápida por WhatsApp */}

@@ -107,7 +107,9 @@ async function syncApprovedPaymentToSupabase(env, payment) {
   if (!folio) return { synced: false, reason: 'no-folio' }
 
   const paymentId = String(payment.id || '')
-  const paidAmount = Math.max(0, Number(payment.transaction_amount || 0))
+  const grossPaid = Math.max(0, Number(payment.transaction_amount || 0))
+  const metaNet = Math.max(0, Number(payment.metadata?.net_amount || 0))
+  const paidAmount = metaNet > 0 && metaNet <= grossPaid ? metaNet : grossPaid
   if (!(paidAmount > 0)) return { synced: false, reason: 'zero-amount' }
 
   const queryRes = await fetch(
@@ -143,6 +145,7 @@ async function syncApprovedPaymentToSupabase(env, payment) {
       {
         id: paymentId,
         amount: paidAmount,
+        grossAmount: grossPaid,
         status: payment.status,
         method: payment.payment_method_id || payment.payment_type_id || 'mercadopago',
         paidAt: payment.date_approved || new Date().toISOString(),
@@ -238,13 +241,16 @@ async function handleMercadoPagoApi(request, env, assetPath, url) {
     if (!Number.isFinite(amount) || amount < 1 || amount > 500000) {
       return jsonResponse({ ok: false, error: 'Monto inválido para Mercado Pago.' }, 400)
     }
+    const rawNet = Math.round(Number(body?.netAmount || 0) * 100) / 100
+    const netAmount =
+      Number.isFinite(rawNet) && rawNet >= 1 && rawNet <= amount ? rawNet : amount
 
     const folio = String(body?.folio || '').trim().slice(0, 48)
     const brand = String(body?.brand || 'Ingeniebros 3D').trim().slice(0, 60)
     const paymentType = String(body?.paymentType || 'Pago').trim().slice(0, 40)
     const itemTitle = String(
       body?.title ||
-        `${brand}${folio ? ` · Folio ${folio}` : ''} (${paymentType})`,
+        `${brand}${folio ? ` · Folio ${folio}` : ''} (${paymentType} · incl. comisión MP)`,
     ).slice(0, 200)
 
     const cleanReturn = sanitizeReturnUrl(body?.returnUrl, url)
@@ -266,6 +272,7 @@ async function handleMercadoPagoApi(request, env, assetPath, url) {
         folio,
         payment_type: paymentType,
         brand,
+        net_amount: netAmount,
       },
       back_urls: {
         success: appendQueryParam(cleanReturn, 'mp_status', 'approved'),
