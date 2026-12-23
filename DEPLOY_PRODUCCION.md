@@ -46,6 +46,18 @@ En tu repositorio **`IngJuan73/Sistemas`** ya quedaron creadas las Cloudflare Pa
 
 ---
 
+## Paso 4: Activar Pasarela Oficial de Mercado Pago Checkout Pro (2 minutos)
+Para que tus clientes puedan pagar **con Tarjeta de Débito/Crédito, MSI u OXXO** directamente desde el QR de cualquier cotización (con el monto exacto del Anticipo o Total y registro automático del pago en tu panel):
+1. Entra a [Mercado Pago Developers](https://www.mercadopago.com.mx/developers/panel/app) → **Crear aplicación** → selecciona **Pagos online → Checkout Pro**.
+2. Entra a **Credenciales de producción** y copia tu **Access Token** (`APP_USR-...`).
+3. En **Cloudflare Dashboard → Workers & Pages → `impresion3d-lasser` → Settings → Variables and Secrets**, agrega un **Secret** llamado:
+   - `MP_ACCESS_TOKEN` = *(tu Access Token `APP_USR-...`)*
+4. *(Opcional)* En Mercado Pago → **Webhooks**, configura la URL de notificaciones:
+   - `https://inventa-sys.com/Ingeniebros3D/api/mp/webhook` (evento: **Pagos / `payment`**).
+   *(El Worker también envía `notification_url` automáticamente en cada preferencia y verifica el pago al regresar del checkout.)*
+
+---
+
 ## Verificación final en Producción
 1. Abre **`https://inventa-sys.com/Ingeniebros3D/`** — tienda online + buscador + simulador 360° + PWA instalable.
 2. Abre **`https://inventa-sys.com/Ingeniebros3D/?admin=1`** — Panel Admin; verifica que el botón superior indique **`Supabase`** en verde.

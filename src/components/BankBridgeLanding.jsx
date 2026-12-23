@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
   ExternalLink,
   Landmark,
+  Loader2,
   MessageCircle,
   ShieldCheck,
   Smartphone,
@@ -13,6 +16,12 @@ import {
 import BrandLogo from './BrandLogo'
 import { MEXICAN_BANKS, parseBankBridgeParams } from '../lib/bankBridge'
 import { copyTextToClipboard } from '../lib/clipboard'
+import {
+  checkMercadoPagoStatus,
+  createMercadoPagoCheckout,
+  isMercadoPagoRuntimeEnabled,
+  verifyMercadoPagoPayment,
+} from '../lib/mercadoPago'
 import { buildWhatsAppDirectUrl, formatMXN } from '../lib/pricing'
 
 /**
@@ -27,6 +36,24 @@ export default function BankBridgeLanding({ params }) {
   const [payMode, setPayMode] = useState(hasPartialDeposit ? 'balance' : 'deposit') // 'deposit' | 'total' | 'balance'
   const [copiedKey, setCopiedKey] = useState('') // 'clabe' | 'amount' | 'folio' | 'all'
   const [bankNotice, setBankNotice] = useState('')
+  const [mpStatus, setMpStatus] = useState(() => ({
+    configured: isMercadoPagoRuntimeEnabled(),
+    sandbox: false,
+  }))
+  const [mpBusy, setMpBusy] = useState(false)
+  const [mpError, setMpError] = useState('')
+  const [mpReturnState, setMpReturnState] = useState(() => {
+    const rawStatus = params.get('mp_status') || params.get('collection_status') || ''
+    const paymentId = params.get('payment_id') || params.get('collection_id') || ''
+    if (!rawStatus && !paymentId) return null
+    return {
+      status: rawStatus || 'pending',
+      paymentId,
+      amount: 0,
+      synced: false,
+      verifying: Boolean(paymentId),
+    }
+  })
 
   const activeAmount = useMemo(() => {
     if (hasPartialDeposit) return data.balanceDue
@@ -45,6 +72,59 @@ export default function BankBridgeLanding({ params }) {
       ? `Pagar ${data.folio} · ${data.brand}`
       : `Puente Bancario · ${data.brand}`
   }, [data.folio, data.brand])
+
+  useEffect(() => {
+    let active = true
+    checkMercadoPagoStatus().then((res) => {
+      if (active) setMpStatus(res)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const paymentId = params.get('payment_id') || params.get('collection_id') || ''
+    if (!paymentId) return
+    let active = true
+    verifyMercadoPagoPayment(paymentId).then((res) => {
+      if (!active) return
+      if (res?.ok) {
+        setMpReturnState({
+          status: res.status || 'approved',
+          paymentId: res.paymentId || paymentId,
+          amount: Number(res.amount || 0),
+          synced: Boolean(res.sync?.synced),
+          verifying: false,
+        })
+      } else {
+        setMpReturnState((prev) => (prev ? { ...prev, verifying: false } : prev))
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [params])
+
+  const handlePayWithMercadoPago = async () => {
+    if (!(activeAmount > 0)) return
+    setMpBusy(true)
+    setMpError('')
+    try {
+      const res = await createMercadoPagoCheckout({
+        folio: data.folio,
+        brand: data.brand,
+        amount: activeAmount,
+        paymentType: paymentModeLabel,
+        clientName: data.clientName,
+        returnUrl: window.location.href,
+      })
+      window.location.href = res.checkoutUrl
+    } catch (err) {
+      setMpError(err?.message || 'No se pudo abrir Mercado Pago. Intenta de nuevo o usa SPEI.')
+      setMpBusy(false)
+    }
+  }
 
   const flashCopied = (key) => {
     setCopiedKey(key)
@@ -149,6 +229,63 @@ export default function BankBridgeLanding({ params }) {
               )}
             </div>
 
+            {/* Estado de regreso desde Mercado Pago Checkout Pro */}
+            {mpReturnState && (
+              <div
+                className={`rounded-2xl border p-4 text-xs ${
+                  mpReturnState.status === 'approved'
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100'
+                    : mpReturnState.status === 'pending' || mpReturnState.status === 'in_process'
+                      ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                      : 'border-rose-400/45 bg-rose-500/15 text-rose-100'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {mpReturnState.verifying ? (
+                    <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-amber-300" />
+                  ) : mpReturnState.status === 'approved' ? (
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  ) : mpReturnState.status === 'pending' || mpReturnState.status === 'in_process' ? (
+                    <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                  )}
+                  <div className="space-y-1">
+                    <p className="text-sm font-extrabold text-white">
+                      {mpReturnState.verifying
+                        ? 'Verificando tu pago con Mercado Pago...'
+                        : mpReturnState.status === 'approved'
+                          ? '¡Pago aprobado con Mercado Pago!'
+                          : mpReturnState.status === 'pending' ||
+                              mpReturnState.status === 'in_process'
+                            ? 'Pago pendiente de acreditación'
+                            : 'El pago con Mercado Pago no se completó'}
+                    </p>
+                    {mpReturnState.amount > 0 && (
+                      <p className="font-mono font-bold">
+                        Monto: {formatMXN(mpReturnState.amount)}
+                      </p>
+                    )}
+                    {mpReturnState.paymentId && (
+                      <p className="font-mono text-[11px] opacity-90">
+                        ID de operación Mercado Pago: #{mpReturnState.paymentId}
+                      </p>
+                    )}
+                    <p className="opacity-90">
+                      {mpReturnState.status === 'approved'
+                        ? mpReturnState.synced
+                          ? 'Tu anticipo ya quedó registrado automáticamente en tu pedido.'
+                          : 'Tu pago fue recibido correctamente. Puedes enviarnos confirmación rápida por WhatsApp abajo.'
+                        : mpReturnState.status === 'pending' ||
+                            mpReturnState.status === 'in_process'
+                          ? 'En cuanto se acredite tu pago (OXXO / transferencia), se aplicará automáticamente a tu folio.'
+                          : 'Puedes volver a intentarlo con otra tarjeta o usar transferencia SPEI sin comisión.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 1. Selector de Monto */}
             {data.total > 0 && (
               <div className="space-y-2.5">
@@ -224,6 +361,52 @@ export default function BankBridgeLanding({ params }) {
                     <>
                       <Copy className="h-3.5 w-3.5 text-amber-400" />
                       Copiar monto exacto: {formatMXN(activeAmount)}
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Pago Dinámico Oficial con Mercado Pago Checkout Pro */}
+            {mpStatus.configured && activeAmount > 0 && (
+              <div className="space-y-3 rounded-2xl border border-[#009ee3]/45 bg-gradient-to-br from-[#009ee3]/18 via-[#009ee3]/8 to-slate-950/80 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#5dd0ff]">
+                    <CreditCard className="h-4 w-4 text-[#00b1ea]" />
+                    <span>Pago en Línea · Mercado Pago</span>
+                  </div>
+                  <span className="rounded-full border border-[#009ee3]/40 bg-[#009ee3]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#9de3ff]">
+                    {mpStatus.sandbox ? 'Modo Pruebas' : 'Tarjeta · MSI · OXXO'}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-300">
+                  Paga con <strong className="text-white">tarjeta de débito, crédito, meses sin intereses o OXXO</strong> con confirmación automática en tu folio{' '}
+                  {data.folio ? <strong className="font-mono text-white">{data.folio}</strong> : ''}.
+                </p>
+
+                {mpError && (
+                  <p className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+                    {mpError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={mpBusy}
+                  onClick={handlePayWithMercadoPago}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#009ee3] px-4 py-3.5 text-sm font-extrabold text-white shadow-xl shadow-[#009ee3]/25 transition hover:bg-[#00b1ea] disabled:opacity-65"
+                >
+                  {mpBusy ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Abriendo Mercado Pago...
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-4 w-4" />
+                      Pagar {formatMXN(activeAmount)} con Mercado Pago
+                      <ExternalLink className="h-3.5 w-3.5" />
                     </>
                   )}
                 </button>
@@ -370,8 +553,8 @@ export default function BankBridgeLanding({ params }) {
               </div>
             )}
 
-            {/* 4. Pago con Tarjeta / Link de Pasarela (Híbrido) */}
-            {data.cardPaymentUrl && (
+            {/* 4. Pago con Tarjeta / Link manual (cuando no se usa Checkout Pro automático) */}
+            {!mpStatus.configured && data.cardPaymentUrl && (
               <div className="space-y-2.5 rounded-2xl border border-sky-400/30 bg-sky-500/[0.08] p-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-300">
                   <CreditCard className="h-4 w-4 text-sky-400" />

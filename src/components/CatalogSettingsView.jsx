@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
-import { Download, RotateCcw, Save, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, CreditCard, Download, RotateCcw, Save, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { checkMercadoPagoStatus, isMercadoPagoRuntimeEnabled } from '../lib/mercadoPago'
 import { formatMXN } from '../lib/pricing'
 
 export default function CatalogSettingsView({
@@ -21,7 +22,21 @@ export default function CatalogSettingsView({
   const [localEngraving, setLocalEngraving] = useState(engravingTypes)
   const [localTiers, setLocalTiers] = useState(volumeTiers)
   const [localBusiness, setLocalBusiness] = useState(business)
+  const [mpStatus, setMpStatus] = useState(() => ({
+    configured: isMercadoPagoRuntimeEnabled(),
+    sandbox: false,
+  }))
   const importInputRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    checkMercadoPagoStatus().then((res) => {
+      if (active) setMpStatus(res)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleTumblerChange = (id, field, value) => {
     setLocalTumblers((prev) =>
@@ -461,6 +476,36 @@ export default function CatalogSettingsView({
                     setLocalBusiness({ ...localBusiness, enableBankBridge: checked })
                   }
                 />
+              </div>
+
+              <div className="sm:col-span-2 rounded-xl border border-[#009ee3]/30 bg-[#009ee3]/[0.07] p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-[#67d4ff]">
+                    <CreditCard className="h-4 w-4 text-[#00b1ea]" />
+                    <span>Pasarela Oficial Mercado Pago Checkout Pro</span>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                      mpStatus.configured
+                        ? 'border border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border border-slate-700 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    {mpStatus.configured ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3" />
+                        {mpStatus.sandbox ? 'Conectado (Sandbox)' : 'Activo en Producción'}
+                      </>
+                    ) : (
+                      'Pendiente de configurar token'
+                    )}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
+                  {mpStatus.configured
+                    ? 'Tus clientes pueden pagar el monto exacto (Anticipo 50% o Total 100%) con Tarjeta, MSI u OXXO desde el QR de cada cotización y el pago se registra automáticamente en Supabase.'
+                    : 'Para activar cobro automático con monto exacto en cada cotización, agrega la variable secreta MP_ACCESS_TOKEN en Cloudflare Workers → Settings → Variables and Secrets.'}
+                </p>
               </div>
             </div>
 

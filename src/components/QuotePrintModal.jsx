@@ -41,6 +41,7 @@ import {
   isBankBridgeEnabled,
 } from '../lib/bankBridge'
 import { copyTextToClipboard } from '../lib/clipboard'
+import { isMercadoPagoRuntimeEnabled } from '../lib/mercadoPago'
 import {
   buildWhatsAppQuoteText,
   calculateItemTotals,
@@ -88,6 +89,8 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
       ? buildBankBridgeUrl({ order, client, business })
       : ''
   const effectiveCardUrl = order ? getEffectiveCardPaymentUrl(order, business) : ''
+  const mpAutoEnabled = isMercadoPagoRuntimeEnabled()
+  const hasCardPayment = Boolean(effectiveCardUrl || mpAutoEnabled)
 
   useEffect(() => {
     let active = true
@@ -1027,16 +1030,18 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                         </p>
                       </div>
 
-                      {effectiveCardUrl && (
+                      {hasCardPayment && (
                         <div className="sm:col-span-2">
                           <a
-                            href={effectiveCardUrl}
+                            href={mpAutoEnabled ? bankBridgeUrl : effectiveCardUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-900 transition hover:bg-sky-100"
                           >
                             <CreditCard className="h-3.5 w-3.5 text-sky-600" />
-                            También aceptamos tarjeta ({business?.cardPaymentProvider || 'Link de pago'})
+                            {mpAutoEnabled
+                              ? 'Paga con Tarjeta, MSI u OXXO vía Mercado Pago'
+                              : `También aceptamos tarjeta (${business?.cardPaymentProvider || 'Link de pago'})`}
                             <ExternalLink className="h-3 w-3 text-sky-600" />
                           </a>
                         </div>
@@ -1061,7 +1066,11 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                           Escanea para pagar
                         </span>
                         <span className="text-[9px] font-semibold text-slate-500">
-                          {effectiveCardUrl ? 'SPEI · Bancos · Tarjeta' : 'SPEI · Bancos MX'}
+                          {mpAutoEnabled
+                            ? 'Mercado Pago · SPEI'
+                            : effectiveCardUrl
+                              ? 'SPEI · Bancos · Tarjeta'
+                              : 'SPEI · Bancos MX'}
                         </span>
                       </a>
                     )}

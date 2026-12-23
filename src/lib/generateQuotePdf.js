@@ -11,6 +11,7 @@ import {
   getEffectiveCardPaymentUrl,
   isBankBridgeEnabled,
 } from './bankBridge'
+import { isMercadoPagoRuntimeEnabled } from './mercadoPago'
 import { renderColoredTumblerDataUrl } from './render360Mockup'
 import {
   buildWhatsAppDirectUrl,
@@ -1225,6 +1226,8 @@ export async function generateQuotePdfFile({
       ? buildBankBridgeUrl({ order, client, business })
       : ''
   const effectiveCardUrl = getEffectiveCardPaymentUrl(order, business)
+  const mpAutoEnabled = isMercadoPagoRuntimeEnabled()
+  const hasCardPayment = Boolean(effectiveCardUrl || mpAutoEnabled)
   const leftW = Math.round(contentW * 0.57)
   const gap = 28
   const rightX = padX + leftW + gap
@@ -1350,12 +1353,14 @@ export async function generateQuotePdfFile({
 
       if (hasQr) {
         ctx.textAlign = 'left'
-        ctx.fillStyle = effectiveCardUrl ? '#0369a1' : '#047857'
+        ctx.fillStyle = hasCardPayment ? '#0369a1' : '#047857'
         ctx.font = '700 14px Inter, sans-serif'
         ctx.fillText(
-          effectiveCardUrl
-            ? '✓ SPEI (0%) + Pago con Tarjeta en QR'
-            : '✓ Escanea o toca el QR para abrir tu banco',
+          mpAutoEnabled
+            ? '✓ Mercado Pago (Tarjeta/OXXO) + SPEI en QR'
+            : effectiveCardUrl
+              ? '✓ SPEI (0%) + Pago con Tarjeta en QR'
+              : '✓ Escanea o toca el QR para abrir tu banco',
           padX + 20,
           leftY + 250,
         )
@@ -1381,7 +1386,11 @@ export async function generateQuotePdfFile({
         ctx.fillStyle = '#64748b'
         ctx.font = '600 11px Inter, sans-serif'
         ctx.fillText(
-          effectiveCardUrl ? 'SPEI · BANCOS · TARJETA' : 'SPEI · BANCOS MX',
+          mpAutoEnabled
+            ? 'MERCADO PAGO · SPEI'
+            : effectiveCardUrl
+              ? 'SPEI · BANCOS · TARJETA'
+              : 'SPEI · BANCOS MX',
           qrBoxX + qrBoxW / 2,
           qrBoxY + 181,
         )
