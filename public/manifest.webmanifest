@@ -6,12 +6,13 @@
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
-  "orientation": "portrait-primary",
+  "display_override": ["standalone", "window-controls-overlay", "minimal-ui"],
+  "orientation": "any",
   "background_color": "#070b14",
   "theme_color": "#070b14",
   "lang": "es-MX",
   "dir": "ltr",
+  "prefer_related_applications": false,
   "categories": ["shopping", "business", "design"],
   "icons": [
     {
@@ -45,21 +46,28 @@
       "short_name": "Termos 360°",
       "description": "Personaliza termos Owala 32oz y MEWAY 20oz con láser",
       "url": "./#catalogo-termos",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Catálogo Impresión 3D",
       "short_name": "Impresión 3D",
       "description": "Explora maquetas, llaveros, NFC, cosplay y prototipos",
       "url": "./#impresion-3d",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Panel Admin y Cotizador",
+      "name": "Cotizar Desglosado 3D",
+      "short_name": "Cotizar 3D",
+      "description": "Crea una cotización desglosada por pieza y accesorios",
+      "url": "./?admin=1&tab=cotizar&section=impresion-3d",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Panel Admin y Pedidos",
       "short_name": "Panel Admin",
       "description": "Abre carpeta de clientes, cotizador y estudio 360°",
       "url": "./?admin=1",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

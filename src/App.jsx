@@ -9,6 +9,7 @@ import {
   LogOut,
   RefreshCw,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Store,
 } from 'lucide-react'
@@ -28,6 +29,13 @@ import Laser360Studio from './components/Laser360Studio'
 import LaserQuoteBuilder from './components/LaserQuoteBuilder'
 import OrdersListView from './components/OrdersListView'
 import PaymentModal from './components/PaymentModal'
+import {
+  PwaInstallGuideDialog,
+  PwaMobileInstallBanner,
+  PwaOfflineBanner,
+  PwaUpdateBanner,
+  usePwaInstall,
+} from './components/PwaInstallControl'
 import QuotePrintModal from './components/QuotePrintModal'
 import StorefrontView from './components/StorefrontView'
 import { clearAdminSession, getAdminSession } from './lib/adminAuth'
@@ -77,17 +85,32 @@ export default function App() {
     return <CopyClabeLanding params={urlParams} />
   }
   const startInAdmin = urlParams?.get('admin') === '1'
-  return <StudioApp initialMode={startInAdmin ? 'admin' : 'store'} />
+  const rawTab = urlParams?.get('tab') || ''
+  const initialTab = NAV_TABS.some((t) => t.id === rawTab) ? rawTab : 'clientes'
+  const rawSection = urlParams?.get('section') || ''
+  const initialSection = rawSection === 'impresion-3d' ? 'impresion-3d' : 'termo-laser'
+  return (
+    <StudioApp
+      initialMode={startInAdmin ? 'admin' : 'store'}
+      initialTab={initialTab}
+      initialSection={initialSection}
+    />
+  )
 }
 
-function StudioApp({ initialMode = 'store' }) {
+function StudioApp({
+  initialMode = 'store',
+  initialTab = 'clientes',
+  initialSection = 'termo-laser',
+}) {
+  const pwa = usePwaInstall()
   const [appMode, setAppMode] = useState(initialMode) // 'store' | 'admin'
   const [adminSession, setAdminSession] = useState(() => getAdminSession())
   const [store, setStore] = useState(() => loadStore())
   const [cartItems, setCartItems] = useState(() => loadCart())
   const [cartOpen, setCartOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState('clientes')
-  const [quoteSection, setQuoteSection] = useState('termo-laser') // 'termo-laser' | 'impresion-3d'
+  const [activeTab, setActiveTab] = useState(initialTab)
+  const [quoteSection, setQuoteSection] = useState(initialSection) // 'termo-laser' | 'impresion-3d'
   const [selectedClientId, setSelectedClientId] = useState(() => store.clients[0]?.id || '')
   const [orderClientPreselect, setOrderClientPreselect] = useState('')
   const [editingOrder, setEditingOrder] = useState(null)
@@ -147,6 +170,21 @@ function StudioApp({ initialMode = 'store' }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Al recuperar conexión en móvil/PWA, resincronizar cambios locales con Supabase
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return
+    const handleReconnect = async () => {
+      setCloudStatus('syncing')
+      const res = await pushFullStoreToCloud(store)
+      setCloudStatus(res.ok ? 'connected' : 'error')
+      if (res.ok) {
+        showToast('Conexión recuperada · Datos sincronizados con Supabase.')
+      }
+    }
+    window.addEventListener('online', handleReconnect)
+    return () => window.removeEventListener('online', handleReconnect)
+  }, [store])
 
   const runCloudSyncTask = async (taskFn) => {
     if (!isSupabaseConfigured()) return
@@ -711,8 +749,14 @@ function StudioApp({ initialMode = 'store' }) {
 
   return (
     <div className="min-h-screen pb-24 text-slate-100 lg:pb-10">
+      <PwaOfflineBanner isOnline={pwa.isOnline} mode="admin" />
+      <PwaUpdateBanner
+        updateAvailable={pwa.updateAvailable}
+        onUpdate={pwa.applyUpdate}
+      />
+
       {/* Encabezado principal estilo estudio */}
-      <header className="no-print sticky top-0 z-30 border-b border-white/[0.07] bg-[#070b14]/82 backdrop-blur-xl">
+      <header className="no-print safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#070b14]/82 backdrop-blur-xl">
         <div className="page-shell flex items-center justify-between gap-5 py-3.5">
           <div className="flex items-center gap-3.5">
             <BrandLogo className="h-11 w-11 shrink-0 drop-shadow-[0_6px_14px_rgba(245,158,11,0.2)]" />
@@ -795,6 +839,19 @@ function StudioApp({ initialMode = 'store' }) {
               </span>
             </Button>
 
+            {!pwa.isInstalled && (
+              <Button
+                variant="amberSoft"
+                size="sm"
+                onClick={pwa.triggerInstall}
+                title="Instalar App Ingeniebros 3D en este dispositivo"
+                className="inline-flex px-2.5 sm:px-3"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">Instalar App</span>
+              </Button>
+            )}
+
             <Button
               variant="outline"
               size="sm"
@@ -805,7 +862,7 @@ function StudioApp({ initialMode = 'store' }) {
               title="Ver Tienda Online pública de Ingeniebros 3D"
             >
               <Store className="h-3.5 w-3.5 text-amber-400" />
-              <span>Ver Tienda</span>
+              <span className="hidden sm:inline">Ver Tienda</span>
             </Button>
 
             <Button
@@ -941,7 +998,7 @@ function StudioApp({ initialMode = 'store' }) {
       </main>
 
       {/* Barra de navegación inferior fija en móvil / tablet */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#070b14]/92 px-2 py-1.5 backdrop-blur-xl lg:hidden">
+      <nav className="no-print safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#070b14]/94 px-2 pt-1.5 backdrop-blur-xl lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon
@@ -998,6 +1055,23 @@ function StudioApp({ initialMode = 'store' }) {
         title={lightboxState?.title}
         downloadName={lightboxState?.downloadName}
         onClose={() => setLightboxState(null)}
+      />
+
+      <PwaMobileInstallBanner
+        isInstalled={pwa.isInstalled}
+        bannerDismissed={pwa.bannerDismissed}
+        canNativeInstall={pwa.canNativeInstall}
+        iosDevice={pwa.iosDevice}
+        isMobile={pwa.isMobile}
+        onInstall={pwa.triggerInstall}
+        onDismiss={pwa.dismissBanner}
+      />
+
+      <PwaInstallGuideDialog
+        open={pwa.guideOpen}
+        onClose={() => pwa.setGuideOpen(false)}
+        iosDevice={pwa.iosDevice}
+        iosSafari={pwa.iosSafari}
       />
 
       {/* Toast flotante */}

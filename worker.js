@@ -71,6 +71,17 @@ export default {
       })
     }
 
+    if (assetPath === '/manifest.webmanifest') {
+      const headers = new Headers(response.headers)
+      headers.set('Content-Type', 'application/manifest+json; charset=utf-8')
+      headers.set('Cache-Control', 'public, max-age=3600')
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      })
+    }
+
     const contentType = response.headers.get('content-type') || ''
     if (contentType.includes('text/html')) {
       const runtimeEnv = getPublicRuntimeEnv(env)

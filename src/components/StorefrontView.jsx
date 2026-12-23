@@ -61,7 +61,9 @@ import ProductCustomizerDialog from './ProductCustomizerDialog'
 import TumblerColorPicker from './TumblerColorPicker'
 import {
   PwaInstallGuideDialog,
+  PwaMobileInstallBanner,
   PwaOfflineBanner,
+  PwaUpdateBanner,
   usePwaInstall,
 } from './PwaInstallControl'
 
@@ -290,9 +292,13 @@ export default function StorefrontView({
       </a>
 
       <PwaOfflineBanner isOnline={pwa.isOnline} />
+      <PwaUpdateBanner
+        updateAvailable={pwa.updateAvailable}
+        onUpdate={pwa.applyUpdate}
+      />
 
       {/* Barra superior de Tienda Online (ancho fluido) */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#070b14]/90 backdrop-blur-xl">
+      <header className="safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#070b14]/90 backdrop-blur-xl">
         <div className="page-shell flex items-center justify-between gap-3 py-3.5">
           <a href="#inicio" className="flex min-w-0 items-center gap-3" aria-label="Inicio Ingeniebros 3D">
             <BrandLogo className="h-10 w-10 shrink-0 drop-shadow-[0_6px_14px_rgba(245,158,11,0.2)]" />
@@ -340,10 +346,10 @@ export default function StorefrontView({
                 size="sm"
                 onClick={pwa.triggerInstall}
                 title="Instalar Ingeniebros 3D como aplicación (PWA)"
-                className="hidden md:inline-flex"
+                className="inline-flex px-2.5 md:px-3"
               >
                 <Smartphone className="h-3.5 w-3.5" />
-                <span>Instalar App</span>
+                <span className="hidden md:inline">Instalar App</span>
               </Button>
             )}
 
@@ -1573,10 +1579,22 @@ export default function StorefrontView({
         </div>
       </nav>
 
+      {/* Banner flotante inteligente de instalación PWA en móvil */}
+      <PwaMobileInstallBanner
+        isInstalled={pwa.isInstalled}
+        bannerDismissed={pwa.bannerDismissed}
+        canNativeInstall={pwa.canNativeInstall}
+        iosDevice={pwa.iosDevice}
+        isMobile={pwa.isMobile}
+        onInstall={pwa.triggerInstall}
+        onDismiss={pwa.dismissBanner}
+      />
+
       {/* Modales de la Tienda + Guía PWA */}
       <PwaInstallGuideDialog
         open={pwa.guideOpen}
         onClose={() => pwa.setGuideOpen(false)}
+        iosDevice={pwa.iosDevice}
         iosSafari={pwa.iosSafari}
       />
 

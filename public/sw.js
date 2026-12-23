@@ -1,5 +1,6 @@
-const CACHE_NAME = 'ingeniebros3d-pwa-v2'
-const STATIC_CACHE = 'ingeniebros3d-static-v2'
+const CACHE_NAME = 'ingeniebros3d-pwa-v3'
+const STATIC_CACHE = 'ingeniebros3d-static-v3'
+const FONT_CACHE = 'ingeniebros3d-fonts-v1'
 
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/+$/, '')
 
@@ -15,28 +16,34 @@ const PRECACHE_URLS = [
   scoped('favicon.svg'),
   scoped('icons/icon-192.png'),
   scoped('icons/icon-512.png'),
+  scoped('icons/icon-maskable-512.png'),
   scoped('icons/apple-touch-icon.png'),
   scoped('images/propuestas/propuesta-360-owala-32oz.jpg'),
   scoped('images/propuestas/propuesta-360-meway-20oz.jpg'),
+  scoped('images/termos/owala-freesip-32oz-very-very-dark.png'),
+  scoped('images/termos/meway-20oz-vaso-tapa-pajita.jpg'),
+  scoped('images/termos/meway-20oz-studio-blank.jpg'),
 ]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
-      .then(() => self.skipWaiting()),
+      .then((cache) =>
+        Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url))),
+      ),
   )
 })
 
 self.addEventListener('activate', (event) => {
+  const keepCaches = new Set([CACHE_NAME, STATIC_CACHE, FONT_CACHE])
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME && key !== STATIC_CACHE)
+            .filter((key) => !keepCaches.has(key))
             .map((key) => caches.delete(key)),
         ),
       )
@@ -81,31 +88,57 @@ function isCacheableStaticAsset(relativePath) {
   )
 }
 
+function isGoogleFontOrigin(origin) {
+  return origin === 'https://fonts.googleapis.com' || origin === 'https://fonts.gstatic.com'
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
 
   const url = new URL(request.url)
+
+  // Cachear Google Fonts con Stale-While-Revalidate para carga rápida y offline móvil
+  if (isGoogleFontOrigin(url.origin)) {
+    event.respondWith(
+      caches.open(FONT_CACHE).then(async (cache) => {
+        const cached = await cache.match(request)
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && (response.ok || response.type === 'opaque')) {
+              cache.put(request, response.clone())
+            }
+            return response
+          })
+          .catch(() => null)
+        return cached || (await networkPromise) || Response.error()
+      }),
+    )
+    return
+  }
+
   if (url.origin !== self.location.origin) return
 
   const relativePath = stripScope(url.pathname)
   if (isViteDevPath(relativePath)) return
 
-  // Navegación HTML: Network-First con respaldo en caché y offline.html
+  // Navegación HTML: Network-First con respaldo en caché (soporta ?source=pwa, ?admin=1, etc.)
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(scoped(''), copy)
+            })
           }
           return response
         })
         .catch(async () => {
-          const cached = await caches.match(request)
-          if (cached) return cached
-          const home = await caches.match(scoped(''))
+          const exact = await caches.match(request, { ignoreSearch: true })
+          if (exact) return exact
+          const home = await caches.match(scoped(''), { ignoreSearch: true })
           if (home) return home
           return caches.match(scoped('offline.html'))
         }),
