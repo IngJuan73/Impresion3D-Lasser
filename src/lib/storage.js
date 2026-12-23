@@ -199,6 +199,7 @@ export function loadStore() {
     const normalizedOrders = Array.isArray(parsed.orders)
       ? parsed.orders.map((ord) => ({
           ...ord,
+          projectMeta: ord.projectMeta || ord.totals?.projectMeta || null,
           items: Array.isArray(ord.items)
             ? ord.items.map((it) => ({
                 ...it,

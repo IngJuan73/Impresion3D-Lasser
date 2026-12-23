@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import AdminLoginView from './components/AdminLoginView'
 import BrandLogo from './components/BrandLogo'
+import BreakdownQuoteBuilder from './components/BreakdownQuoteBuilder'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -30,7 +31,7 @@ import PaymentModal from './components/PaymentModal'
 import QuotePrintModal from './components/QuotePrintModal'
 import StorefrontView from './components/StorefrontView'
 import { clearAdminSession, getAdminSession } from './lib/adminAuth'
-import { calculateQuoteTotals, generateOrderFolio } from './lib/pricing'
+import { calculateQuoteTotals, generateOrderFolio, isBreakdownOrder } from './lib/pricing'
 import {
   createId,
   exportStoreJson,
@@ -86,6 +87,7 @@ function StudioApp({ initialMode = 'store' }) {
   const [cartItems, setCartItems] = useState(() => loadCart())
   const [cartOpen, setCartOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('clientes')
+  const [quoteSection, setQuoteSection] = useState('termo-laser') // 'termo-laser' | 'impresion-3d'
   const [selectedClientId, setSelectedClientId] = useState(() => store.clients[0]?.id || '')
   const [orderClientPreselect, setOrderClientPreselect] = useState('')
   const [editingOrder, setEditingOrder] = useState(null)
@@ -419,9 +421,10 @@ function StudioApp({ initialMode = 'store' }) {
     showToast(`Carpeta de "${client.name}" eliminada.`)
   }
 
-  const handleStartOrderForClient = (clientId) => {
+  const handleStartOrderForClient = (clientId, preferredSection = 'termo-laser') => {
     setEditingOrder(null)
     setPendingProposal360(null)
+    setQuoteSection(preferredSection || 'termo-laser')
     setOrderClientPreselect(clientId || selectedClientId || store.clients[0]?.id || '')
     setActiveTab('cotizar')
   }
@@ -429,6 +432,7 @@ function StudioApp({ initialMode = 'store' }) {
   const handleCreateOrderWithProposal = (proposalData) => {
     setEditingOrder(null)
     setPendingProposal360(proposalData)
+    setQuoteSection('termo-laser')
     setOrderClientPreselect(selectedClientId || store.clients[0]?.id || '')
     setActiveTab('cotizar')
   }
@@ -436,17 +440,21 @@ function StudioApp({ initialMode = 'store' }) {
   const handleEditOrder = (order) => {
     setEditingOrder(order)
     setPendingProposal360(null)
+    setQuoteSection(isBreakdownOrder(order) ? 'impresion-3d' : 'termo-laser')
     setOrderClientPreselect(order.clientId)
     setActiveTab('cotizar')
   }
 
   const handleDuplicateOrder = (order) => {
     const nowIso = new Date().toISOString()
-    const nextFolio = generateOrderFolio(store.orders)
+    const breakdown = isBreakdownOrder(order)
+    const sectionId = order.sectionId || (breakdown ? 'impresion-3d' : 'termo-laser')
+    const nextFolio = generateOrderFolio(store.orders, sectionId)
     const duplicatedItems = order.items.map((item) => ({
       ...item,
       id: createId('item'),
     }))
+    const projectMeta = order.projectMeta || order.totals?.projectMeta || null
     const totals = calculateQuoteTotals({
       items: duplicatedItems,
       applyVolumeDiscount: order.applyVolumeDiscount,
@@ -454,13 +462,16 @@ function StudioApp({ initialMode = 'store' }) {
       extraDiscountPercent: order.extraDiscountPercent,
       includeIva: order.includeIva,
       depositAmount: 0,
+      projectMeta,
     })
     const cloned = {
       ...order,
       id: createId('ord'),
       folio: nextFolio,
+      sectionId,
       status: 'cotizado',
       items: duplicatedItems,
+      projectMeta,
       depositAmount: 0,
       totals,
       createdAt: nowIso,
@@ -468,6 +479,7 @@ function StudioApp({ initialMode = 'store' }) {
     }
     setEditingOrder(cloned)
     setPendingProposal360(null)
+    setQuoteSection(breakdown ? 'impresion-3d' : 'termo-laser')
     setOrderClientPreselect(order.clientId)
     setActiveTab('cotizar')
     showToast(`Pedido duplicado como ${nextFolio}. Ajusta y guarda.`)
@@ -502,6 +514,7 @@ function StudioApp({ initialMode = 'store' }) {
     const targetOrder = store.orders.find((o) => o.id === orderId)
     let updatedOrder = null
     if (targetOrder) {
+      const projectMeta = targetOrder.projectMeta || targetOrder.totals?.projectMeta || null
       const nextTotals = calculateQuoteTotals({
         items: targetOrder.items,
         applyVolumeDiscount: targetOrder.applyVolumeDiscount,
@@ -509,9 +522,11 @@ function StudioApp({ initialMode = 'store' }) {
         extraDiscountPercent: targetOrder.extraDiscountPercent,
         includeIva: targetOrder.includeIva,
         depositAmount: newDepositAmount,
+        projectMeta,
       })
       updatedOrder = {
         ...targetOrder,
+        projectMeta,
         depositAmount: nextTotals.depositAmount,
         totals: nextTotals,
         updatedAt: new Date().toISOString(),
@@ -833,7 +848,28 @@ function StudioApp({ initialMode = 'store' }) {
           />
         )}
 
-        {activeTab === 'cotizar' && (
+        {activeTab === 'cotizar' && quoteSection === 'impresion-3d' && (
+          <BreakdownQuoteBuilder
+            key={editingOrder ? editingOrder.id : `new-breakdown-${orderClientPreselect}`}
+            clients={store.clients}
+            orders={store.orders}
+            volumeTiers={store.volumeTiers}
+            business={store.business}
+            preselectedClientId={orderClientPreselect}
+            editingOrder={editingOrder}
+            onSelectSection={setQuoteSection}
+            onCreateClient={() => setClientModalState({ open: true, client: null })}
+            onSaveOrder={handleSaveOrder}
+            onCancel={() => {
+              setEditingOrder(null)
+              setPendingProposal360(null)
+              setActiveTab('clientes')
+            }}
+            onOpenImageLightbox={setLightboxState}
+          />
+        )}
+
+        {activeTab === 'cotizar' && quoteSection !== 'impresion-3d' && (
           <LaserQuoteBuilder
             key={
               editingOrder
@@ -849,6 +885,7 @@ function StudioApp({ initialMode = 'store' }) {
             preselectedClientId={orderClientPreselect}
             editingOrder={editingOrder}
             initialProposal360={pendingProposal360}
+            onSelectSection={setQuoteSection}
             onCreateClient={() => setClientModalState({ open: true, client: null })}
             onSaveOrder={handleSaveOrder}
             onCancel={() => {
@@ -872,7 +909,8 @@ function StudioApp({ initialMode = 'store' }) {
             orders={store.orders}
             clients={store.clients}
             business={store.business}
-            onNewOrder={() => handleStartOrderForClient('')}
+            onNewOrder={() => handleStartOrderForClient('', 'termo-laser')}
+            onNewBreakdownOrder={() => handleStartOrderForClient('', 'impresion-3d')}
             onEditOrder={handleEditOrder}
             onDuplicateOrder={handleDuplicateOrder}
             onOpenPaymentModal={(order) => setPaymentModalOrderId(order.id)}

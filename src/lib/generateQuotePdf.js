@@ -14,6 +14,8 @@ import {
   formatMXN,
   getItemBreakdownLabels,
   getSummaryRowLabels,
+  isBreakdownOrder,
+  splitBreakdownItems,
 } from './pricing'
 
 const PAGE_W_PT = 612 // Carta: 8.5 in * 72 pt
@@ -412,25 +414,41 @@ export async function generateQuotePdfFile({
   const padX = 64
   const contentW = CANVAS_W - padX * 2
   const maxBodyY = CANVAS_H - 96
+  const breakdownOrder = isBreakdownOrder(order)
+  const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
+  const { pieces: breakdownPieces, accessories: breakdownAccessories } = breakdownOrder
+    ? splitBreakdownItems(order.items || [])
+    : { pieces: [], accessories: [] }
 
   // Precargar imágenes de todos los items (con color aplicado si el termo no es negro base)
-  const itemAssets = await Promise.all(
-    order.items.map(async (item) => {
-      const tumblerSrc =
-        item.itemKind !== 'impresion-3d' && !isDefaultBlackColor(item.tumblerColorHex)
-          ? await renderColoredTumblerDataUrl(
-              item.tumblerImage,
-              item.tumblerColorHex,
-              getTumblerColorZone(item.tumblerId),
-            )
-          : item.tumblerImage
-      return {
-        tumblerImg: await loadImageSafe(tumblerSrc),
-        designImg: await loadImageSafe(item.engravingDesignImage),
-        proposalImg: await loadImageSafe(item.proposal360Image),
-      }
-    }),
-  )
+  const [itemAssets, assembledImg] = await Promise.all([
+    Promise.all(
+      order.items.map(async (item) => {
+        const isTumbler =
+          item.itemKind !== 'impresion-3d' &&
+          item.itemKind !== 'pieza-desglose' &&
+          item.itemKind !== 'accesorio-componente'
+        const tumblerSrc =
+          isTumbler && !isDefaultBlackColor(item.tumblerColorHex)
+            ? await renderColoredTumblerDataUrl(
+                item.tumblerImage,
+                item.tumblerColorHex,
+                getTumblerColorZone(item.tumblerId),
+              )
+            : item.tumblerImage
+        return {
+          id: item.id,
+          tumblerImg: await loadImageSafe(tumblerSrc),
+          designImg: await loadImageSafe(item.engravingDesignImage),
+          proposalImg: await loadImageSafe(item.proposal360Image),
+        }
+      }),
+    ),
+    breakdownOrder && projectMeta.assembledImage
+      ? loadImageSafe(projectMeta.assembledImage)
+      : Promise.resolve(null),
+  ])
+  const itemAssetsById = new Map(itemAssets.map((a) => [a.id, a]))
 
   const pages = []
   let current = { ...createBlankPageCanvas(), textOverlays: [], links: [] }
@@ -467,6 +485,7 @@ export async function generateQuotePdfFile({
       ctx.font = '700 24px "JetBrains Mono", monospace'
       ctx.textAlign = 'right'
       ctx.fillText(`Folio ${order.folio}`, CANVAS_W - padX, 46)
+      ctx.textBaseline = 'alphabetic'
       y = 132
     }
   }
@@ -486,7 +505,13 @@ export async function generateQuotePdfFile({
     ctx.textBaseline = 'alphabetic'
     ctx.fillStyle = '#fbbf24'
     ctx.font = '700 18px Inter, sans-serif'
-    ctx.fillText('COTIZACIÓN FORMAL · GRABADO LÁSER', padX + 136, 78)
+    ctx.fillText(
+      breakdownOrder
+        ? 'COTIZACIÓN FORMAL · DESGLOSE POR PIEZA Y ENSAMBLE'
+        : 'COTIZACIÓN FORMAL · GRABADO LÁSER',
+      padX + 136,
+      78,
+    )
 
     ctx.fillStyle = '#ffffff'
     ctx.font = '800 46px "Plus Jakarta Sans", Inter, sans-serif'
@@ -597,6 +622,317 @@ export async function generateQuotePdfFile({
     y += metaH + 34
   }
 
+  if (breakdownOrder) {
+    // 3A. BANNER DEL PROYECTO / PIEZA FINAL
+    if (projectMeta.projectName || projectMeta.projectSubtitle) {
+      const bannerH = projectMeta.projectSubtitle ? 104 : 78
+      ensureSpace(bannerH + 18)
+      const { ctx } = current
+      drawRoundedRect(ctx, padX, y, contentW, bannerH, 16)
+      ctx.fillStyle = '#f8fafc'
+      ctx.fill()
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#64748b'
+      ctx.font = '700 15px Inter, sans-serif'
+      ctx.fillText('PROYECTO / PIEZA FINAL ARMADA', padX + 24, y + 30)
+
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 28px "Plus Jakarta Sans", Inter, sans-serif'
+      ctx.fillText((projectMeta.projectName || 'Cotización Desglosada').slice(0, 52), padX + 24, y + 64)
+
+      if (projectMeta.projectSubtitle) {
+        ctx.fillStyle = '#475569'
+        ctx.font = '500 18px Inter, sans-serif'
+        ctx.fillText(projectMeta.projectSubtitle.slice(0, 82), padX + 24, y + 90)
+      }
+
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '800 17px Inter, sans-serif'
+      const summaryCounts = `${breakdownPieces.length} ${
+        breakdownPieces.length === 1 ? 'PIEZA' : 'PIEZAS'
+      }${
+        breakdownAccessories.length > 0
+          ? ` · ${breakdownAccessories.length} ${
+              breakdownAccessories.length === 1 ? 'ACCESORIO' : 'ACCESORIOS'
+            }`
+          : ''
+      }`
+      ctx.fillText(summaryCounts, padX + contentW - 24, y + 54)
+      y += bannerH + 22
+    }
+
+    // 3B. DESGLOSE POR PIEZA
+    if (breakdownPieces.length > 0) {
+      ensureSpace(90)
+      {
+        const { ctx } = current
+        drawRoundedRect(ctx, padX, y, contentW, 46, 10)
+        ctx.fillStyle = '#f1f5f9'
+        ctx.fill()
+        ctx.fillStyle = '#475569'
+        ctx.font = '800 17px Inter, sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('DESGLOSE POR PIEZA, COLOR Y ESPECIFICACIONES', padX + 20, y + 23)
+        ctx.textAlign = 'right'
+        ctx.fillText('COSTO E IMPORTE (MXN)', padX + contentW - 20, y + 23)
+        ctx.textBaseline = 'alphabetic'
+        y += 62
+      }
+
+      for (let idx = 0; idx < breakdownPieces.length; idx++) {
+        const piece = breakdownPieces[idx]
+        const assets = itemAssetsById.get(piece.id) || {}
+        const calc = calculateItemTotals(piece)
+        current.ctx.font = '500 17px Inter, sans-serif'
+        const noteLines = piece.specsNotes
+          ? wrapTextLines(current.ctx, `Especificaciones: ${piece.specsNotes}`, contentW - 190).slice(0, 2)
+          : []
+        const cardH = 148 + (noteLines.length > 0 ? noteLines.length * 24 + 14 : 0)
+
+        ensureSpace(cardH + 18)
+        const { ctx } = current
+
+        drawRoundedRect(ctx, padX, y, contentW, cardH, 16)
+        ctx.fillStyle = '#ffffff'
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        // Miniatura de pieza
+        drawRoundedRect(ctx, padX + 20, y + 20, 108, 108, 12)
+        ctx.fillStyle = '#f8fafc'
+        ctx.fill()
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        if (assets.tumblerImg) {
+          drawImageContain(ctx, assets.tumblerImg, padX + 26, y + 26, 96, 96)
+        } else {
+          ctx.textAlign = 'center'
+          ctx.fillStyle = '#94a3b8'
+          ctx.font = '800 22px "JetBrains Mono", monospace'
+          ctx.fillText(`#${idx + 1}`, padX + 74, y + 82)
+        }
+
+        // Nombre de pieza
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 25px "Plus Jakarta Sans", Inter, sans-serif'
+        ctx.fillText(`${idx + 1}. ${piece.tumblerName}`.slice(0, 42), padX + 148, y + 52)
+
+        // Color dot + nombre + material
+        let specX = padX + 148
+        if (piece.tumblerColor) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(specX + 9, y + 80, 8, 0, Math.PI * 2)
+          ctx.fillStyle = piece.tumblerColorHex || '#18181b'
+          ctx.fill()
+          ctx.strokeStyle = '#94a3b8'
+          ctx.lineWidth = 1.6
+          ctx.stroke()
+          ctx.restore()
+          specX += 24
+        }
+
+        const specParts = [
+          piece.tumblerColor ? `Color: ${piece.tumblerColor}` : '',
+          piece.material ? `Material: ${piece.material}` : '',
+          piece.dimensions ? `Medida: ${piece.dimensions}` : '',
+        ]
+          .filter(Boolean)
+          .join('  ·  ')
+
+        ctx.fillStyle = '#334155'
+        ctx.font = '600 18px Inter, sans-serif'
+        ctx.fillText(specParts.slice(0, 62), specX, y + 86)
+
+        const secondSpecLine = [piece.finish, piece.weightGrams].filter(Boolean).join('  ·  ')
+        if (secondSpecLine) {
+          ctx.fillStyle = '#64748b'
+          ctx.font = '500 17px Inter, sans-serif'
+          ctx.fillText(secondSpecLine.slice(0, 66), padX + 148, y + 116)
+        }
+
+        // Importe derecha
+        ctx.textAlign = 'right'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 30px "Plus Jakarta Sans", Inter, sans-serif'
+        ctx.fillText(formatMXN(calc.lineSubtotal), padX + contentW - 24, y + 56)
+
+        ctx.fillStyle = '#64748b'
+        ctx.font = '600 18px Inter, sans-serif'
+        ctx.fillText(
+          `${formatUnits(calc.quantity)} × ${formatMXN(calc.unitTumblerPrice)}`,
+          padX + contentW - 24,
+          y + 88,
+        )
+
+        if (noteLines.length > 0) {
+          ctx.textAlign = 'left'
+          ctx.fillStyle = '#475569'
+          ctx.font = '500 17px Inter, sans-serif'
+          noteLines.forEach((ln, li) => {
+            ctx.fillText(ln, padX + 148, y + 144 + li * 24)
+          })
+        }
+
+        y += cardH + 16
+      }
+    }
+
+    // 3C. ACCESORIOS Y COMPONENTES REQUERIDOS ABAJO
+    if (breakdownAccessories.length > 0) {
+      ensureSpace(120)
+      {
+        const { ctx } = current
+        drawRoundedRect(ctx, padX, y, contentW, 46, 10)
+        ctx.fillStyle = '#0f172a'
+        ctx.fill()
+        ctx.fillStyle = '#ffffff'
+        ctx.font = '800 16px Inter, sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('ACCESORIOS Y COMPONENTES PARA COMPLETAR LA PIEZA FINAL', padX + 20, y + 23)
+        ctx.fillStyle = '#fbbf24'
+        ctx.textAlign = 'right'
+        ctx.fillText('IMPORTE (MXN)', padX + contentW - 20, y + 23)
+        ctx.textBaseline = 'alphabetic'
+        y += 58
+      }
+
+      for (let idx = 0; idx < breakdownAccessories.length; idx++) {
+        const acc = breakdownAccessories[idx]
+        const assets = itemAssetsById.get(acc.id) || {}
+        const calc = calculateItemTotals(acc)
+        const rowH = 82
+
+        ensureSpace(rowH + 12)
+        const { ctx } = current
+
+        drawRoundedRect(ctx, padX, y, contentW, rowH, 12)
+        ctx.fillStyle = idx % 2 === 0 ? '#ffffff' : '#f8fafc'
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+
+        let leftX = padX + 18
+        if (assets.tumblerImg) {
+          drawRoundedRect(ctx, leftX, y + 11, 60, 60, 8)
+          ctx.fillStyle = '#ffffff'
+          ctx.fill()
+          ctx.strokeStyle = '#e2e8f0'
+          ctx.stroke()
+          drawImageContain(ctx, assets.tumblerImg, leftX + 4, y + 15, 52, 52)
+          leftX += 76
+        } else {
+          drawRoundedRect(ctx, leftX, y + 21, 46, 40, 8)
+          ctx.fillStyle = '#f1f5f9'
+          ctx.fill()
+          ctx.textAlign = 'center'
+          ctx.fillStyle = '#334155'
+          ctx.font = '800 17px "JetBrains Mono", monospace'
+          ctx.fillText(`A${idx + 1}`, leftX + 23, y + 47)
+          leftX += 60
+        }
+
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 21px Inter, sans-serif'
+        ctx.fillText(acc.tumblerName.slice(0, 48), leftX, y + 36)
+
+        const accSub = [acc.category, acc.tumblerColor, acc.specsNotes].filter(Boolean).join(' · ')
+        if (accSub) {
+          ctx.fillStyle = '#64748b'
+          ctx.font = '500 17px Inter, sans-serif'
+          ctx.fillText(accSub.slice(0, 66), leftX, y + 63)
+        }
+
+        ctx.textAlign = 'right'
+        ctx.fillStyle = '#0f172a'
+        ctx.font = '800 24px "Plus Jakarta Sans", Inter, sans-serif'
+        ctx.fillText(formatMXN(calc.lineSubtotal), padX + contentW - 22, y + 38)
+
+        ctx.fillStyle = '#64748b'
+        ctx.font = '600 16px Inter, sans-serif'
+        ctx.fillText(
+          `${calc.quantity} ${acc.unitLabel || 'pza'} × ${formatMXN(calc.unitTumblerPrice)}`,
+          padX + contentW - 22,
+          y + 63,
+        )
+
+        y += rowH + 10
+      }
+
+      y += 12
+    }
+
+    // 3D. VISTA DE CÓMO SE VERÍA ARMADA
+    if (assembledImg || projectMeta.assembledNotes) {
+      current.ctx.font = '600 18px Inter, sans-serif'
+      const assembledNotesLines = projectMeta.assembledNotes
+        ? wrapTextLines(current.ctx, `Detalle del armado: ${projectMeta.assembledNotes}`, contentW - 48).slice(0, 3)
+        : []
+      const imgAreaH = assembledImg ? 350 : 0
+      const notesAreaH = assembledNotesLines.length > 0 ? assembledNotesLines.length * 26 + 24 : 0
+      const blockH = 48 + imgAreaH + notesAreaH + 22
+
+      ensureSpace(blockH + 20)
+      const { ctx } = current
+
+      drawRoundedRect(ctx, padX, y, contentW, blockH, 16)
+      ctx.fillStyle = '#f8fafc'
+      ctx.fill()
+      ctx.strokeStyle = '#cbd5e1'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      ctx.save()
+      drawRoundedRect(ctx, padX, y, contentW, blockH, 16)
+      ctx.clip()
+      ctx.fillStyle = '#090d16'
+      ctx.fillRect(padX, y, contentW, 48)
+      ctx.restore()
+
+      ctx.textAlign = 'left'
+      ctx.fillStyle = '#ffffff'
+      ctx.font = '800 16px Inter, sans-serif'
+      ctx.fillText('✦  VISTA DE REFERENCIA · CÓMO SE VERÍA LA PIEZA ARMADA', padX + 22, y + 30)
+      ctx.textAlign = 'right'
+      ctx.fillStyle = '#fbbf24'
+      ctx.fillText('ENSAMBLE FINAL', padX + contentW - 22, y + 30)
+
+      let curBlockY = y + 62
+      if (assembledImg) {
+        drawRoundedRect(ctx, padX + 20, curBlockY, contentW - 40, imgAreaH - 14, 12)
+        ctx.fillStyle = '#ffffff'
+        ctx.fill()
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.stroke()
+        drawImageContain(ctx, assembledImg, padX + 30, curBlockY + 10, contentW - 60, imgAreaH - 34)
+        curBlockY += imgAreaH
+      }
+
+      if (assembledNotesLines.length > 0) {
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#334155'
+        ctx.font = '600 18px Inter, sans-serif'
+        assembledNotesLines.forEach((ln, li) => {
+          ctx.fillText(ln, padX + 24, curBlockY + 20 + li * 26)
+        })
+      }
+
+      y += blockH + 24
+    }
+  } else {
   // 3. ENCABEZADO DE PARTIDAS
   {
     const { ctx } = current
@@ -865,6 +1201,7 @@ export async function generateQuotePdfFile({
 
     y += cardH + 24
   }
+  }
 
   // 5. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI
   const hasBank =
@@ -990,19 +1327,40 @@ export async function generateQuotePdfFile({
 
     // Columna derecha: Resumen Financiero
     const summaryLabels = getSummaryRowLabels(order.items)
-    const rows = [
-      {
+    const rows = []
+    if (breakdownOrder) {
+      rows.push({
+        label: `Piezas (${formatUnits(order.totals.piecesUnits || 0)})`,
+        val: formatMXN(order.totals.piecesSubtotal || 0),
+        color: '#0f172a',
+      })
+      if (order.totals.accessoriesSubtotal > 0 || breakdownAccessories.length > 0) {
+        rows.push({
+          label: `Accesorios (${formatUnits(order.totals.accessoriesUnits || 0)})`,
+          val: formatMXN(order.totals.accessoriesSubtotal || 0),
+          color: '#0f172a',
+        })
+      }
+      if ((order.totals.assemblyCost || 0) > 0) {
+        rows.push({
+          label: (projectMeta.assemblyLabel || 'Armado / Ensamble').slice(0, 24),
+          val: formatMXN(order.totals.assemblyCost),
+          color: '#0f172a',
+        })
+      }
+    } else {
+      rows.push({
         label: `${summaryLabels.baseRowLabel} (${formatUnits(order.totals.totalUnits)})`,
         val: formatMXN(order.totals.tumblersSubtotal),
         color: '#0f172a',
-      },
-    ]
-    if (order.totals.engravingSubtotal > 0) {
-      rows.push({
-        label: `${summaryLabels.extraRowLabel} (${formatUnits(order.totals.engravedUnits)})`,
-        val: formatMXN(order.totals.engravingSubtotal),
-        color: '#0f172a',
       })
+      if (order.totals.engravingSubtotal > 0) {
+        rows.push({
+          label: `${summaryLabels.extraRowLabel} (${formatUnits(order.totals.engravedUnits)})`,
+          val: formatMXN(order.totals.engravingSubtotal),
+          color: '#0f172a',
+        })
+      }
     }
     if (order.totals.discountAmount > 0) {
       rows.push({
@@ -1055,8 +1413,8 @@ export async function generateQuotePdfFile({
     ctx.fillRect(rightX + 1, bandY, rightW - 2, totalBandH)
     ctx.textAlign = 'left'
     ctx.fillStyle = '#fbbf24'
-    ctx.font = '800 20px Inter, sans-serif'
-    ctx.fillText('TOTAL MXN', rightX + 22, bandY + 45)
+    ctx.font = '800 18px Inter, sans-serif'
+    ctx.fillText(breakdownOrder ? 'PRECIO NETO MXN' : 'TOTAL MXN', rightX + 22, bandY + 45)
     ctx.textAlign = 'right'
     ctx.fillStyle = '#ffffff'
     ctx.font = '800 36px "Plus Jakarta Sans", Inter, sans-serif'

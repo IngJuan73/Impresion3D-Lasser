@@ -14,12 +14,14 @@ import {
   Phone,
   Plus,
   Printer,
+  Puzzle,
   Search,
   Sparkles,
   Trash2,
   User,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import BreakdownOrderSummaryCard from './BreakdownOrderSummaryCard'
 import ColoredTumblerImage from './ColoredTumblerImage'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -38,6 +40,7 @@ import {
   formatCleanDesignName,
   formatMXN,
   getItemBreakdownLabels,
+  isBreakdownOrder,
 } from '../lib/pricing'
 import { shareQuotePdfViaWhatsApp } from '../lib/generateQuotePdf'
 
@@ -310,9 +313,16 @@ export default function ClientsFolderView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button onClick={() => onStartOrderForClient(activeClient.id)}>
+                  <Button onClick={() => onStartOrderForClient(activeClient.id, 'termo-laser')}>
                     <FilePlus2 className="h-4 w-4" />
-                    Levantar pedido
+                    Cotizar Termo
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => onStartOrderForClient(activeClient.id, 'impresion-3d')}
+                  >
+                    <Puzzle className="h-4 w-4 text-sky-400" />
+                    Cotizar Desglosado
                   </Button>
                   {clientWhatsAppChatUrl && (
                     <a
@@ -450,7 +460,13 @@ export default function ClientsFolderView({
 
                       {/* Qué pidió exactamente el cliente */}
                       <div className="mt-3 space-y-2.5">
-                        {order.items.map((item) => {
+                        {isBreakdownOrder(order) ? (
+                          <BreakdownOrderSummaryCard
+                            order={order}
+                            onOpenImageLightbox={onOpenImageLightbox}
+                          />
+                        ) : (
+                          order.items.map((item) => {
                           const calc = calculateItemTotals(item)
                           const fontMeta = getEngravingFontMeta(item.engravingFont)
                           const meta = getItemBreakdownLabels(item)
@@ -630,7 +646,8 @@ export default function ClientsFolderView({
                               </div>
                             </div>
                           )
-                        })}
+                        })
+                        )}
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2">

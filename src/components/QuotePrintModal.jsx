@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import {
+  Box,
   Check,
   Copy,
   Download,
   Landmark,
   Loader2,
   MessageCircle,
+  Package,
   Printer,
+  Puzzle,
   Sparkles,
   UserCheck,
+  Wrench,
   X,
 } from 'lucide-react'
 import BrandLogo from './BrandLogo'
@@ -34,6 +38,8 @@ import {
   formatMXN,
   getItemBreakdownLabels,
   getSummaryRowLabels,
+  isBreakdownOrder,
+  splitBreakdownItems,
 } from '../lib/pricing'
 
 function formatClabeReadable(rawClabe) {
@@ -88,6 +94,11 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
   const validityDays = Number(business?.quoteValidityDays) || 7
   const validUntil = new Date(createdDate.getTime() + validityDays * 24 * 60 * 60 * 1000)
   const isPaidOff = (order.totals?.balanceDue || 0) <= 0
+  const breakdownOrder = isBreakdownOrder(order)
+  const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
+  const { pieces: breakdownPieces, accessories: breakdownAccessories } = breakdownOrder
+    ? splitBreakdownItems(order.items || [])
+    : { pieces: [], accessories: [] }
   const summaryLabels = getSummaryRowLabels(order.items)
   const suggestedDeposit =
     order.totals.depositAmount > 0
@@ -281,7 +292,9 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
               <BrandLogo className="h-14 w-14 shrink-0 drop-shadow-md" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-400">
-                  Cotización Formal · Grabado Láser
+                  {breakdownOrder
+                    ? 'Cotización Formal · Desglose por Pieza y Ensamble'
+                    : 'Cotización Formal · Grabado Láser'}
                 </p>
                 <h1 className="font-display mt-0.5 text-2xl font-extrabold tracking-tight text-white">
                   {business?.name || 'Ingeniebros 3D'}
@@ -362,8 +375,247 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
 
         {/* CUERPO PRINCIPAL DEL DOCUMENTO */}
         <div className="space-y-6 px-7 py-6">
-          {/* 3. TABLA / PARTIDAS DE TERMOS Y ESPECIFICACIONES */}
-          <section>
+          {breakdownOrder ? (
+            <>
+              {/* Proyecto / Pieza Final */}
+              {(projectMeta.projectName || projectMeta.projectSubtitle) && (
+                <section className="print-avoid-break flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-amber-400">
+                      <Puzzle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                        Proyecto / Pieza Final
+                      </p>
+                      <h2 className="font-display text-base font-extrabold text-slate-950">
+                        {projectMeta.projectName || 'Cotización Desglosada'}
+                      </h2>
+                      {projectMeta.projectSubtitle && (
+                        <p className="text-xs text-slate-600">{projectMeta.projectSubtitle}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase">
+                    <span className="rounded-full bg-slate-900 px-2.5 py-1 text-amber-300">
+                      {breakdownPieces.length}{' '}
+                      {breakdownPieces.length === 1 ? 'pieza' : 'piezas'}
+                    </span>
+                    {breakdownAccessories.length > 0 && (
+                      <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-slate-700">
+                        {breakdownAccessories.length}{' '}
+                        {breakdownAccessories.length === 1 ? 'accesorio' : 'accesorios'}
+                      </span>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* A. DESGLOSE POR PIEZA */}
+              {breakdownPieces.length > 0 && (
+                <section>
+                  <div className="mb-3 flex items-center justify-between rounded-lg bg-slate-100 px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">
+                    <span>Desglose por Pieza, Color y Especificaciones</span>
+                    <span>Costo e Importe (MXN)</span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {breakdownPieces.map((piece, idx) => {
+                      const calc = calculateItemTotals(piece)
+                      return (
+                        <div
+                          key={piece.id}
+                          className="print-avoid-break overflow-hidden rounded-xl border border-slate-200 bg-white"
+                        >
+                          <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-slate-50 p-1.5">
+                              {piece.tumblerImage ? (
+                                <img
+                                  src={piece.tumblerImage}
+                                  alt={piece.tumblerName}
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <Box className="h-8 w-8 text-slate-300" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 font-mono text-[10px] font-bold text-white">
+                                      {idx + 1}
+                                    </span>
+                                    <h3 className="text-sm font-extrabold text-slate-950">
+                                      {piece.tumblerName}
+                                    </h3>
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    {piece.tumblerColor && (
+                                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-semibold text-slate-800">
+                                        <span
+                                          className="h-2.5 w-2.5 rounded-full border border-slate-400/70"
+                                          style={{
+                                            backgroundColor: piece.tumblerColorHex || '#18181b',
+                                          }}
+                                        />
+                                        {piece.tumblerColor}
+                                      </span>
+                                    )}
+                                    {piece.material && (
+                                      <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-bold text-white">
+                                        {piece.material}
+                                      </span>
+                                    )}
+                                    {piece.dimensions && (
+                                      <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-medium text-slate-700">
+                                        Medida: {piece.dimensions}
+                                      </span>
+                                    )}
+                                    {piece.finish && (
+                                      <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-medium text-slate-700">
+                                        {piece.finish}
+                                      </span>
+                                    )}
+                                    {piece.weightGrams && (
+                                      <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-slate-500">
+                                        {piece.weightGrams}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="text-right tabular-nums">
+                                  <p className="font-display text-lg font-extrabold text-slate-950">
+                                    {formatMXN(calc.lineSubtotal)}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {formatUnitsLabel(calc.quantity)} ×{' '}
+                                    <strong className="text-slate-700">
+                                      {formatMXN(calc.unitTumblerPrice)}
+                                    </strong>
+                                  </p>
+                                </div>
+                              </div>
+
+                              {piece.specsNotes && (
+                                <p className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
+                                  <span className="font-bold text-slate-700">Especificaciones:</span>{' '}
+                                  {piece.specsNotes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* B. ACCESORIOS Y COMPONENTES PARA COMPLETAR LA PIEZA FINAL */}
+              {breakdownAccessories.length > 0 && (
+                <section className="print-avoid-break">
+                  <div className="mb-3 flex items-center justify-between rounded-lg bg-slate-900 px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Wrench className="h-3.5 w-3.5 text-amber-400" />
+                      Accesorios y Componentes Requeridos para Completar la Pieza Final
+                    </span>
+                    <span className="text-amber-300">Importe (MXN)</span>
+                  </div>
+
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-200">
+                    {breakdownAccessories.map((acc, idx) => {
+                      const calc = calculateItemTotals(acc)
+                      return (
+                        <div
+                          key={acc.id}
+                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-1">
+                              {acc.tumblerImage ? (
+                                <img
+                                  src={acc.tumblerImage}
+                                  alt={acc.tumblerName}
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <Package className="h-5 w-5 text-slate-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                                  A{idx + 1}
+                                </span>
+                                <p className="text-xs font-extrabold text-slate-950">
+                                  {acc.tumblerName}
+                                </p>
+                                {acc.category && (
+                                  <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    {acc.category}
+                                  </span>
+                                )}
+                              </div>
+                              {(acc.tumblerColor || acc.specsNotes) && (
+                                <p className="mt-0.5 text-[11px] text-slate-500">
+                                  {[acc.tumblerColor, acc.specsNotes].filter(Boolean).join(' · ')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="text-right tabular-nums">
+                            <p className="text-sm font-extrabold text-slate-950">
+                              {formatMXN(calc.lineSubtotal)}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {calc.quantity} {acc.unitLabel || 'pza'} ×{' '}
+                              {formatMXN(calc.unitTumblerPrice)}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* C. CÓMO SE VERÍA ARMADA (PIEZA FINAL ENSAMBLADA) */}
+              {(projectMeta.assembledImage || projectMeta.assembledNotes) && (
+                <section className="print-avoid-break overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="flex items-center justify-between bg-slate-950 px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                      Vista de Referencia · Cómo Se Vería la Pieza Armada
+                    </span>
+                    <span className="text-amber-300">Ensamble Final</span>
+                  </div>
+                  <div className="p-4 space-y-3 bg-slate-50/70">
+                    {projectMeta.assembledImage && (
+                      <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white p-3">
+                        <img
+                          src={projectMeta.assembledImage}
+                          alt="Vista de cómo se vería la pieza armada"
+                          className="max-h-80 w-auto rounded-lg object-contain"
+                        />
+                      </div>
+                    )}
+                    {projectMeta.assembledNotes && (
+                      <p className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-700">
+                        <span className="font-bold text-slate-900">Detalle del armado:</span>{' '}
+                        {projectMeta.assembledNotes}
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+            </>
+          ) : (
+            /* 3. TABLA / PARTIDAS DE TERMOS Y ESPECIFICACIONES */
+            <section>
             <div className="mb-3 flex items-center justify-between rounded-lg bg-slate-100 px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">
               <span>Concepto y Especificaciones de Grabado</span>
               <span>Desglose e Importe (MXN)</span>
@@ -578,6 +830,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
               })}
             </div>
           </section>
+          )}
 
           {/* 4. BLOQUE FINANCIERO + DATOS BANCARIOS SPEI (NO SE PARTE EN DOS PÁGINAS) */}
           <section className="print-avoid-break grid grid-cols-1 items-start gap-5 border-t border-slate-200 pt-5 md:grid-cols-12">
@@ -714,27 +967,66 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white md:col-span-5">
               <div className="space-y-2.5 p-4 text-xs tabular-nums">
                 <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-                  Resumen de Importes
+                  {breakdownOrder ? 'Desglose Financiero y Precio Neto' : 'Resumen de Importes'}
                 </p>
 
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>
-                    {summaryLabels.baseRowLabel} ({formatUnitsLabel(order.totals.totalUnits)})
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {formatMXN(order.totals.tumblersSubtotal)}
-                  </span>
-                </div>
+                {breakdownOrder ? (
+                  <>
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>
+                        Piezas desglosadas ({formatUnitsLabel(order.totals.piecesUnits || 0)})
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {formatMXN(order.totals.piecesSubtotal || 0)}
+                      </span>
+                    </div>
 
-                {order.totals.engravingSubtotal > 0 && (
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>
-                      {summaryLabels.extraRowLabel} ({formatUnitsLabel(order.totals.engravedUnits)})
-                    </span>
-                    <span className="font-bold text-slate-900">
-                      {formatMXN(order.totals.engravingSubtotal)}
-                    </span>
-                  </div>
+                    {(order.totals.accessoriesSubtotal > 0 || breakdownAccessories.length > 0) && (
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span>
+                          Accesorios / Componentes (
+                          {formatUnitsLabel(order.totals.accessoriesUnits || 0)})
+                        </span>
+                        <span className="font-bold text-slate-900">
+                          {formatMXN(order.totals.accessoriesSubtotal || 0)}
+                        </span>
+                      </div>
+                    )}
+
+                    {(order.totals.assemblyCost || 0) > 0 && (
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span className="truncate pr-2">
+                          {projectMeta.assemblyLabel || 'Armado / Ensamble'}
+                        </span>
+                        <span className="font-bold text-slate-900">
+                          {formatMXN(order.totals.assemblyCost)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>
+                        {summaryLabels.baseRowLabel} ({formatUnitsLabel(order.totals.totalUnits)})
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {formatMXN(order.totals.tumblersSubtotal)}
+                      </span>
+                    </div>
+
+                    {order.totals.engravingSubtotal > 0 && (
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span>
+                          {summaryLabels.extraRowLabel} (
+                          {formatUnitsLabel(order.totals.engravedUnits)})
+                        </span>
+                        <span className="font-bold text-slate-900">
+                          {formatMXN(order.totals.engravingSubtotal)}
+                        </span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {order.totals.discountAmount > 0 && (
@@ -756,7 +1048,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
 
               <div className="flex items-center justify-between bg-slate-950 px-4 py-3.5 text-white tabular-nums">
                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-400">
-                  Total MXN
+                  {breakdownOrder ? 'Precio Neto Total' : 'Total MXN'}
                 </span>
                 <span className="font-display text-2xl font-extrabold tracking-tight">
                   {formatMXN(order.totals.total)}

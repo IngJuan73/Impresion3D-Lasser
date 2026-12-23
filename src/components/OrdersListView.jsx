@@ -10,11 +10,13 @@ import {
   MessageCircle,
   Pencil,
   Printer,
+  Puzzle,
   Search,
   Sparkles,
   Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import BreakdownOrderSummaryCard from './BreakdownOrderSummaryCard'
 import ColoredTumblerImage from './ColoredTumblerImage'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -32,6 +34,7 @@ import {
   formatCleanDesignName,
   formatMXN,
   getItemBreakdownLabels,
+  isBreakdownOrder,
 } from '../lib/pricing'
 import { shareQuotePdfViaWhatsApp } from '../lib/generateQuotePdf'
 
@@ -40,6 +43,7 @@ export default function OrdersListView({
   clients,
   business,
   onNewOrder,
+  onNewBreakdownOrder,
   onEditOrder,
   onDuplicateOrder,
   onOpenPaymentModal,
@@ -65,9 +69,10 @@ export default function OrdersListView({
   )
 
   const laserFilterOptions = [
-    { value: 'all', label: 'Grabado: Todos' },
-    { value: 'laser', label: 'Solo con grabado láser' },
-    { value: 'plain', label: 'Solo termos lisos' },
+    { value: 'all', label: 'Tipo: Todos' },
+    { value: 'breakdown', label: 'Desglose por pieza / 3D' },
+    { value: 'laser', label: 'Termos con grabado láser' },
+    { value: 'plain', label: 'Termos lisos' },
   ]
 
   const clientMap = useMemo(() => {
@@ -91,9 +96,11 @@ export default function OrdersListView({
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       .filter((order) => {
         if (statusFilter !== 'all' && order.status !== statusFilter) return false
-        const hasAnyLaser = order.items.some((i) => i.hasLaserEngraving)
+        const breakdown = isBreakdownOrder(order)
+        const hasAnyLaser = !breakdown && order.items.some((i) => i.hasLaserEngraving)
+        if (laserFilter === 'breakdown' && !breakdown) return false
         if (laserFilter === 'laser' && !hasAnyLaser) return false
-        if (laserFilter === 'plain' && hasAnyLaser) return false
+        if (laserFilter === 'plain' && (breakdown || hasAnyLaser)) return false
 
         if (!q) return true
         const client = clientMap.get(order.clientId)
@@ -103,8 +110,14 @@ export default function OrdersListView({
           client?.company,
           client?.phone,
           order.generalNotes,
+          order.projectMeta?.projectName,
+          order.projectMeta?.projectSubtitle,
           ...order.items.flatMap((i) => [
             i.tumblerName,
+            i.tumblerColor,
+            i.material,
+            i.category,
+            i.specsNotes,
             i.engravingText,
             i.engravingDesignName,
             i.engravingTypeLabel,
@@ -220,8 +233,14 @@ export default function OrdersListView({
 
             <Button size="sm" onClick={onNewOrder} className="h-9 px-4">
               <FilePlus2 className="h-4 w-4" />
-              Nuevo pedido
+              Termo Láser
             </Button>
+            {onNewBreakdownOrder && (
+              <Button variant="secondary" size="sm" onClick={onNewBreakdownOrder} className="h-9 px-4">
+                <Puzzle className="h-4 w-4 text-sky-400" />
+                Cotizar Desglosado
+              </Button>
+            )}
           </div>
         </div>
 
@@ -363,8 +382,16 @@ export default function OrdersListView({
                 </div>
 
                 {/* Partidas claramente visibles */}
-                <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-2">
-                  {order.items.map((item) => {
+                {isBreakdownOrder(order) ? (
+                  <div className="mt-3.5">
+                    <BreakdownOrderSummaryCard
+                      order={order}
+                      onOpenImageLightbox={onOpenImageLightbox}
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {order.items.map((item) => {
                     const calc = calculateItemTotals(item)
                     const fontMeta = getEngravingFontMeta(item.engravingFont)
                     const meta = getItemBreakdownLabels(item)
@@ -498,7 +525,8 @@ export default function OrdersListView({
                       </div>
                     )
                   })}
-                </div>
+                  </div>
+                )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap items-center gap-1.5">

@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Puzzle,
   Save,
   Sparkles,
   Trash2,
@@ -120,6 +121,7 @@ export default function LaserQuoteBuilder({
   preselectedClientId,
   editingOrder,
   initialProposal360,
+  onSelectSection,
   onCreateClient,
   onSaveOrder,
   onCancel,
@@ -574,27 +576,40 @@ export default function LaserQuoteBuilder({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {SERVICE_SECTIONS.map((section) => (
-            <div
-              key={section.id}
-              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs ${
-                section.active
-                  ? 'border-amber-500/50 bg-amber-500/15 font-bold text-amber-300'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-500'
-              }`}
-              title={section.description}
-            >
-              {section.active ? (
-                <Flame className="h-3.5 w-3.5 text-amber-400" />
-              ) : (
-                <Layers className="h-3.5 w-3.5 text-slate-600" />
-              )}
-              <span>{section.shortName}</span>
-              <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-[10px]">
-                {section.active ? 'Activo' : 'Pronto'}
-              </span>
-            </div>
-          ))}
+          {SERVICE_SECTIONS.map((section) => {
+            const isCurrent = section.id === 'termo-laser'
+            const clickable = section.active && !editingOrder && Boolean(onSelectSection)
+            return (
+              <button
+                key={section.id}
+                type="button"
+                disabled={!clickable && !isCurrent}
+                onClick={() => clickable && onSelectSection?.(section.id)}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
+                  isCurrent
+                    ? 'border-amber-500/50 bg-amber-500/15 font-bold text-amber-300 shadow-sm shadow-amber-500/10'
+                    : section.active
+                      ? clickable
+                        ? 'cursor-pointer border-slate-700 bg-slate-900/80 font-semibold text-slate-200 hover:border-sky-400/50 hover:text-sky-200'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-400'
+                      : 'cursor-not-allowed border-slate-800 bg-slate-950/60 text-slate-500'
+                }`}
+                title={section.description}
+              >
+                {section.id === 'termo-laser' ? (
+                  <Flame className="h-3.5 w-3.5 text-amber-400" />
+                ) : section.id === 'impresion-3d' ? (
+                  <Puzzle className="h-3.5 w-3.5 text-sky-400" />
+                ) : (
+                  <Layers className="h-3.5 w-3.5 text-slate-600" />
+                )}
+                <span>{section.shortName}</span>
+                <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-[10px]">
+                  {isCurrent ? 'Seleccionado' : section.active ? 'Cambiar' : 'Pronto'}
+                </span>
+              </button>
+            )
+          })}
         </div>
       </div>
 

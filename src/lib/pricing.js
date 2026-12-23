@@ -52,6 +52,32 @@ export function getVolumeDiscountPercent(totalUnits, volumeTiers = []) {
   return matched ? Number(matched.percent) || 0 : 0
 }
 
+export function isBreakdownOrder(order) {
+  if (!order) return false
+  if (order.sectionId === 'impresion-3d' || order.sectionId === 'desglose-piezas') {
+    return true
+  }
+  return (
+    Array.isArray(order.items) &&
+    order.items.some(
+      (it) => it.itemKind === 'pieza-desglose' || it.itemKind === 'accesorio-componente',
+    )
+  )
+}
+
+export function splitBreakdownItems(items = []) {
+  const pieces = []
+  const accessories = []
+  for (const item of items) {
+    if (item?.itemKind === 'accesorio-componente') {
+      accessories.push(item)
+    } else {
+      pieces.push(item)
+    }
+  }
+  return { pieces, accessories }
+}
+
 export function calculateItemTotals(item) {
   const quantity = Math.max(1, Number(item.quantity) || 1)
   const unitTumblerPrice = Math.max(0, Number(item.unitTumblerPrice) || 0)
@@ -78,26 +104,50 @@ export function calculateQuoteTotals({
   extraDiscountPercent = 0,
   includeIva = false,
   depositAmount = 0,
+  projectMeta = null,
 }) {
   let totalUnits = 0
   let engravedUnits = 0
   let tumblersSubtotal = 0
   let engravingSubtotal = 0
+  let piecesUnits = 0
+  let piecesSubtotal = 0
+  let accessoriesUnits = 0
+  let accessoriesSubtotal = 0
+
+  const hasBreakdownItems = items.some(
+    (it) => it.itemKind === 'pieza-desglose' || it.itemKind === 'accesorio-componente',
+  )
 
   for (const item of items) {
     const calc = calculateItemTotals(item)
-    totalUnits += calc.quantity
-    if (item.hasLaserEngraving) {
-      engravedUnits += calc.quantity
+    if (item.itemKind === 'accesorio-componente') {
+      accessoriesUnits += calc.quantity
+      accessoriesSubtotal += calc.lineSubtotal
+    } else if (item.itemKind === 'pieza-desglose') {
+      piecesUnits += calc.quantity
+      piecesSubtotal += calc.lineSubtotal
+      tumblersSubtotal += calc.tumblersSubtotal
+    } else {
+      totalUnits += calc.quantity
+      if (item.hasLaserEngraving) {
+        engravedUnits += calc.quantity
+      }
+      tumblersSubtotal += calc.tumblersSubtotal
+      engravingSubtotal += calc.engravingSubtotal
     }
-    tumblersSubtotal += calc.tumblersSubtotal
-    engravingSubtotal += calc.engravingSubtotal
   }
 
-  const subtotal = tumblersSubtotal + engravingSubtotal
-  const autoVolumePercent = applyVolumeDiscount
-    ? getVolumeDiscountPercent(totalUnits, volumeTiers)
-    : 0
+  if (hasBreakdownItems || projectMeta) {
+    totalUnits = piecesUnits > 0 ? piecesUnits : accessoriesUnits
+  }
+
+  const assemblyCost = Math.max(0, Number(projectMeta?.assemblyCost) || 0)
+  const subtotal = tumblersSubtotal + engravingSubtotal + accessoriesSubtotal + assemblyCost
+  const autoVolumePercent =
+    applyVolumeDiscount && !hasBreakdownItems && !projectMeta
+      ? getVolumeDiscountPercent(totalUnits, volumeTiers)
+      : 0
   const manualPercent = Math.min(100, Math.max(0, Number(extraDiscountPercent) || 0))
   const combinedDiscountPercent = Math.min(100, autoVolumePercent + manualPercent)
   const discountAmount = (subtotal * combinedDiscountPercent) / 100
@@ -112,6 +162,11 @@ export function calculateQuoteTotals({
     engravedUnits,
     tumblersSubtotal,
     engravingSubtotal,
+    piecesUnits,
+    piecesSubtotal,
+    accessoriesUnits,
+    accessoriesSubtotal,
+    assemblyCost,
     subtotal,
     autoVolumePercent,
     manualPercent,
@@ -122,12 +177,13 @@ export function calculateQuoteTotals({
     total,
     depositAmount: safeDeposit,
     balanceDue,
+    ...(projectMeta ? { projectMeta } : {}),
   }
 }
 
-export function generateOrderFolio(existingOrders = []) {
+export function generateOrderFolio(existingOrders = [], sectionId = 'termo-laser') {
   const year = new Date().getFullYear()
-  const prefix = `TL-${year}-`
+  const prefix = sectionId === 'impresion-3d' ? `P3D-${year}-` : `TL-${year}-`
   let maxNumber = 0
 
   for (const order of existingOrders) {
@@ -143,6 +199,34 @@ export function generateOrderFolio(existingOrders = []) {
 }
 
 export function getItemBreakdownLabels(item) {
+  if (item?.itemKind === 'pieza-desglose') {
+    return {
+      is360: false,
+      is3dPrint: true,
+      isPieceBreakdown: true,
+      hasText: false,
+      hasDesign: false,
+      baseLabel: 'Pieza',
+      extraLabel: '',
+      specTitle: item.material ? `Pieza · ${item.material}` : 'Pieza desglosada',
+      cleanDimensions: item.dimensions || '',
+    }
+  }
+
+  if (item?.itemKind === 'accesorio-componente') {
+    return {
+      is360: false,
+      is3dPrint: false,
+      isAccessory: true,
+      hasText: false,
+      hasDesign: false,
+      baseLabel: item.category || 'Accesorio / Componente',
+      extraLabel: '',
+      specTitle: item.category || 'Accesorio / Componente',
+      cleanDimensions: '',
+    }
+  }
+
   if (item?.itemKind === 'impresion-3d') {
     return {
       is360: false,
@@ -249,6 +333,53 @@ export function buildWhatsAppQuoteText(order, client, business) {
     order.totals?.depositAmount > 0
       ? order.totals.depositAmount
       : Math.round((total * depositPct) / 100)
+
+  if (isBreakdownOrder(order)) {
+    const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
+    const { pieces, accessories } = splitBreakdownItems(order.items || [])
+    const projectHeader = projectMeta.projectName
+      ? `*Proyecto / Pieza final:* ${projectMeta.projectName}`
+      : '*Cotización Desglosada por Pieza*'
+
+    const pieceLines = pieces.map((p, idx) => {
+      const calc = calculateItemTotals(p)
+      const specs = [p.tumblerColor, p.material, p.dimensions].filter(Boolean).join(' · ')
+      return `  ${idx + 1}. ${calc.quantity}x ${p.tumblerName}${specs ? ` (${specs})` : ''} — ${formatMXN(calc.lineSubtotal)}`
+    })
+
+    const accLines = accessories.map((a) => {
+      const calc = calculateItemTotals(a)
+      const unit = a.unitLabel ? ` ${a.unitLabel}` : ''
+      return `  • ${calc.quantity}${unit} ${a.tumblerName}${a.tumblerColor ? ` (${a.tumblerColor})` : ''} — ${formatMXN(calc.lineSubtotal)}`
+    })
+
+    const cleanClabe = String(business?.bankClabe || '').replace(/\s+/g, '')
+    const breakdownLines = [
+      firstName ? `Hola *${firstName}* 👋` : 'Hola 👋',
+      '',
+      `Te comparto en PDF tu cotización desglosada *${order.folio}* de *${brand}*:`,
+      projectHeader,
+      ...(pieceLines.length > 0 ? ['*Desglose de piezas:*', ...pieceLines] : []),
+      ...(accLines.length > 0 ? ['*Accesorios y componentes:*', ...accLines] : []),
+      ...(Number(projectMeta.assemblyCost) > 0
+        ? [`• ${projectMeta.assemblyLabel || 'Armado / Ensamble'}: ${formatMXN(projectMeta.assemblyCost)}`]
+        : []),
+      `• *Precio Neto Total:* *${formatMXN(total)}*${
+        order.totals?.depositAmount > 0
+          ? ` (Anticipo: *${formatMXN(depositVal)}*)`
+          : ` (Anticipo ${depositPct}%: *${formatMXN(depositVal)}*)`
+      }`,
+      ...(business?.showBankDetailsInQuote !== false && cleanClabe
+        ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
+        : []),
+      '',
+      'En el PDF adjunto viene el desglose con imágenes por pieza, accesorios, vista de cómo se vería armada y datos bancarios.',
+      'Cualquier duda o ajuste, quedamos atentos 🙌',
+      '',
+      `— ${advisor} | *${brand}*`,
+    ]
+    return breakdownLines.join('\n')
+  }
 
   const itemSummary = order.items
     .map((item) => {

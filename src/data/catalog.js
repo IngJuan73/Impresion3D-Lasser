@@ -11,11 +11,12 @@ export const SERVICE_SECTIONS = [
   },
   {
     id: 'impresion-3d',
-    name: 'Impresión 3D',
-    shortName: 'Impresión 3D',
-    badge: 'Próximamente',
-    description: 'Cotización por filamento (PLA/PETG/ABS), gramos y tiempo de impresión.',
-    active: false,
+    name: 'Cotización Desglosada / Piezas 3D',
+    shortName: 'Desglose / Piezas 3D',
+    badge: 'Apartado 2 · Activo',
+    description:
+      'Cotización desglosada por pieza con costo, imagen, color, especificaciones, accesorios/componentes y vista de cómo se vería armada.',
+    active: true,
   },
   {
     id: 'otros-laser',
@@ -25,6 +26,46 @@ export const SERVICE_SECTIONS = [
     description: 'Placas, madera, acrílico, llaveros y artículos promocionales personalizados.',
     active: false,
   },
+]
+
+export const BREAKDOWN_MATERIALS = [
+  'PLA',
+  'PLA+',
+  'PLA Mate',
+  'PLA Silk',
+  'PETG',
+  'ABS',
+  'ASA',
+  'TPU Flexible',
+  'Resina',
+  'Acrílico',
+  'Madera / MDF',
+  'Otro',
+]
+
+export const ACCESSORY_CATEGORIES = [
+  'Tornillería / Herrajes',
+  'Electrónica / LED',
+  'Imanes',
+  'Chip NFC',
+  'Argollas / Cadenas',
+  'Acabado / Pintura',
+  'Adhesivo / Resina',
+  'Empaque',
+  'Componente',
+]
+
+export const ACCESSORY_UNITS = ['pza', 'par', 'juego', 'kit', 'metro', 'cm', 'ml', 'g']
+
+export const QUICK_ACCESSORY_PRESETS = [
+  { name: 'Tornillería M3 + Tuercas', category: 'Tornillería / Herrajes', unitLabel: 'juego', spec: 'Acero inoxidable' },
+  { name: 'Imanes de Neodimio', category: 'Imanes', unitLabel: 'pza', spec: '8 × 3 mm' },
+  { name: 'Tira / Módulo LED 5V USB', category: 'Electrónica / LED', unitLabel: 'kit', spec: 'Luz blanco cálido' },
+  { name: 'Chip NFC NTAG215', category: 'Chip NFC', unitLabel: 'pza', spec: 'Programado y probado' },
+  { name: 'Argolla + Cadena Llavero', category: 'Argollas / Cadenas', unitLabel: 'pza', spec: 'Acero cromado' },
+  { name: 'Pegamento / Resina Epóxica', category: 'Adhesivo / Resina', unitLabel: 'pza', spec: 'Unión estructural' },
+  { name: 'Lijado + Primer + Pintura', category: 'Acabado / Pintura', unitLabel: 'kit', spec: 'Acabado fino / barniz' },
+  { name: 'Rodamientos / Baleros', category: 'Tornillería / Herrajes', unitLabel: 'pza', spec: '608ZZ estándar' },
 ]
 
 export const DEFAULT_TUMBLER_COLORS = [

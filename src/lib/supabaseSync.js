@@ -97,6 +97,11 @@ function mapRowToClient(row) {
 }
 
 function mapOrderToRow(order) {
+  const projectMeta = order.projectMeta || order.totals?.projectMeta || null
+  const totalsJson = projectMeta
+    ? { ...(order.totals || {}), projectMeta }
+    : order.totals || {}
+
   return {
     id: order.id,
     folio: order.folio,
@@ -111,7 +116,7 @@ function mapOrderToRow(order) {
     deposit_amount: Number(order.depositAmount || 0),
     delivery_date: order.deliveryDate || '',
     general_notes: order.generalNotes || '',
-    totals_json: order.totals || {},
+    totals_json: totalsJson,
     created_at: order.createdAt || new Date().toISOString(),
     updated_at: order.updatedAt || new Date().toISOString(),
   }
@@ -125,6 +130,8 @@ function mapRowToOrder(row) {
       }))
     : []
 
+  const totals = row.totals_json || {}
+
   return {
     id: row.id,
     folio: row.folio,
@@ -133,13 +140,14 @@ function mapRowToOrder(row) {
     clientId: row.client_id,
     status: row.status || 'cotizado',
     items,
+    projectMeta: totals?.projectMeta || null,
     applyVolumeDiscount: Boolean(row.apply_volume_discount),
     extraDiscountPercent: Number(row.extra_discount_percent || 0),
     includeIva: Boolean(row.include_iva),
     depositAmount: Number(row.deposit_amount || 0),
     deliveryDate: row.delivery_date || '',
     generalNotes: row.general_notes || '',
-    totals: row.totals_json || {},
+    totals,
     createdAt: row.created_at || new Date().toISOString(),
     updatedAt: row.updated_at || new Date().toISOString(),
   }
