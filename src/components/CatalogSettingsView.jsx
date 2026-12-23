@@ -473,7 +473,7 @@ export default function CatalogSettingsView({
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
                   {mpStatus.configured
-                    ? 'Tus clientes pueden pagar el monto exacto (Anticipo 50% o Total 100%) con Tarjeta, MSI u OXXO desde el QR de cada cotización y el pago se registra automáticamente en Supabase.'
+                    ? 'Tus clientes pueden pagar el monto exacto (Anticipo 50% o Total 100%) en 1 exhibición con Tarjeta u OXXO desde el QR de cada cotización y el pago se registra automáticamente en Supabase.'
                     : 'Para activar cobro automático con monto exacto en cada cotización, agrega la variable secreta MP_ACCESS_TOKEN en Cloudflare Workers → Settings → Variables and Secrets.'}
                 </p>
               </div>

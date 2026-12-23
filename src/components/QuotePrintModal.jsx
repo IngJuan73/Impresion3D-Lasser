@@ -1049,7 +1049,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                           <MercadoPagoMethodsRow size="sm" />
                           <p className="text-[10px] leading-tight text-slate-600">
                             <strong className="text-slate-900">Escanea el QR</strong> para pagar en
-                            línea.
+                            1 exhibición.
                           </p>
                           <a
                             href={bankBridgeUrl}

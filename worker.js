@@ -266,6 +266,10 @@ async function handleMercadoPagoApi(request, env, assetPath, url) {
           unit_price: amount,
         },
       ],
+      payment_methods: {
+        installments: 1,
+        default_installments: 1,
+      },
       external_reference: folio || `ING3D-${Date.now()}`,
       statement_descriptor: 'INGENIEBROS 3D',
       metadata: {

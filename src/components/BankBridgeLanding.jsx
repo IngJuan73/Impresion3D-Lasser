@@ -312,7 +312,7 @@ export default function BankBridgeLanding({ params }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <MercadoPagoLogo className="h-7" dark />
                 <span className="rounded-full border border-[#009ee3]/40 bg-[#009ee3]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#9de3ff]">
-                  {mpStatus.sandbox ? 'Modo Pruebas' : 'Tarjeta · MSI · OXXO'}
+                  {mpStatus.sandbox ? 'Modo Pruebas' : 'Tarjeta · OXXO · 1 exhibición'}
                 </span>
               </div>
 
@@ -321,9 +321,9 @@ export default function BankBridgeLanding({ params }) {
               </div>
 
               <p className="text-xs leading-relaxed text-slate-300">
-                Paga con{' '}
+                Paga en 1 exhibición con{' '}
                 <strong className="text-white">
-                  tarjeta de débito, crédito, MSI, dinero en cuenta u OXXO
+                  tarjeta de débito, crédito, dinero en cuenta u OXXO
                 </strong>
                 . Incluye la comisión de pasarela de Mercado Pago (3.49% + $4 + IVA).
               </p>
