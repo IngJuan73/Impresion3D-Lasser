@@ -37,7 +37,9 @@ import {
   formatCleanDesignName,
   formatMXN,
   getItemBreakdownLabels,
+  getQuoteTermsNote,
   getSummaryRowLabels,
+  is3DQuoteOrder,
   isBreakdownOrder,
   splitBreakdownItems,
 } from '../lib/pricing'
@@ -95,6 +97,8 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
   const validUntil = new Date(createdDate.getTime() + validityDays * 24 * 60 * 60 * 1000)
   const isPaidOff = (order.totals?.balanceDue || 0) <= 0
   const breakdownOrder = isBreakdownOrder(order)
+  const is3DOrder = is3DQuoteOrder(order)
+  const termsNote = getQuoteTermsNote(order, business)
   const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
   const { pieces: breakdownPieces, accessories: breakdownAccessories } = breakdownOrder
     ? splitBreakdownItems(order.items || [])
@@ -293,8 +297,10 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-amber-400">
                   {breakdownOrder
-                    ? 'Cotización Formal · Desglose por Pieza y Ensamble'
-                    : 'Cotización Formal · Grabado Láser'}
+                    ? 'Cotización Formal · Impresión 3D · Desglose por Pieza y Ensamble'
+                    : is3DOrder
+                      ? 'Cotización Formal · Impresión 3D Personalizada'
+                      : 'Cotización Formal · Grabado Láser'}
                 </p>
                 <h1 className="font-display mt-0.5 text-2xl font-extrabold tracking-tight text-white">
                   {business?.name || 'Ingeniebros 3D'}
@@ -932,8 +938,8 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                 </div>
               )}
 
-              {(order.generalNotes || business?.footerNote) && (
-                <div className="space-y-2 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 text-[11px] text-slate-600">
+              {(order.generalNotes || termsNote) && (
+                <div className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 text-[11px] text-slate-600">
                   {order.generalNotes && (
                     <div>
                       <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
@@ -942,13 +948,13 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
                       <p className="mt-0.5 text-slate-800">{order.generalNotes}</p>
                     </div>
                   )}
-                  {business?.footerNote && (
+                  {termsNote && (
                     <div>
                       <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
                         Términos y condiciones
                       </p>
                       <ul className="mt-1 list-disc space-y-0.5 pl-4 leading-relaxed text-slate-600">
-                        <li>{business.footerNote}</li>
+                        <li>{termsNote}</li>
                         <li>
                           Comparte tu comprobante de transferencia indicando el folio{' '}
                           <strong className="font-mono text-slate-800">{order.folio}</strong>.

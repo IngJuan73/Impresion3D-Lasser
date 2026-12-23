@@ -65,6 +65,40 @@ export function isBreakdownOrder(order) {
   )
 }
 
+export function is3DQuoteOrder(order) {
+  if (!order) return false
+  if (isBreakdownOrder(order)) return true
+  const items = Array.isArray(order.items) ? order.items : []
+  return items.length > 0 && items.every((i) => i.itemKind === 'impresion-3d')
+}
+
+export function getQuoteTermsNote(order, business) {
+  const depositPct = Number(business?.defaultDepositPercent) || 50
+  const rawNote = String(business?.footerNote || '').trim()
+  const is3D = is3DQuoteOrder(order)
+
+  if (is3D) {
+    if (!rawNote) {
+      return `Para iniciar producción de piezas en impresión 3D se requiere ${depositPct}% de anticipo y aprobación previa del diseño.`
+    }
+    if (/termos?\s+grabados?\s+(en\s+)?l[aá]ser/i.test(rawNote)) {
+      return rawNote.replace(
+        /termos?\s+grabados?\s+(en\s+)?l[aá]ser/gi,
+        'piezas en impresión 3D',
+      )
+    }
+    if (/grabado\s+l[aá]ser/i.test(rawNote)) {
+      return rawNote.replace(/grabado\s+l[aá]ser/gi, 'impresión 3D')
+    }
+    return rawNote
+  }
+
+  return (
+    rawNote ||
+    `Para iniciar producción de termos grabados en láser se requiere ${depositPct}% de anticipo y aprobación previa del diseño.`
+  )
+}
+
 export function splitBreakdownItems(items = []) {
   const pieces = []
   const accessories = []

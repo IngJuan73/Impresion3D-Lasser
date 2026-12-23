@@ -13,7 +13,9 @@ import {
   formatCleanDesignName,
   formatMXN,
   getItemBreakdownLabels,
+  getQuoteTermsNote,
   getSummaryRowLabels,
+  is3DQuoteOrder,
   isBreakdownOrder,
   splitBreakdownItems,
 } from './pricing'
@@ -415,6 +417,9 @@ export async function generateQuotePdfFile({
   const contentW = CANVAS_W - padX * 2
   const maxBodyY = CANVAS_H - 96
   const breakdownOrder = isBreakdownOrder(order)
+  const is3DOrder = is3DQuoteOrder(order)
+  const termsNote = getQuoteTermsNote(order, business)
+  const validityDays = Number(business?.quoteValidityDays) || 7
   const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
   const { pieces: breakdownPieces, accessories: breakdownAccessories } = breakdownOrder
     ? splitBreakdownItems(order.items || [])
@@ -507,8 +512,10 @@ export async function generateQuotePdfFile({
     ctx.font = '700 18px Inter, sans-serif'
     ctx.fillText(
       breakdownOrder
-        ? 'COTIZACIÓN FORMAL · DESGLOSE POR PIEZA Y ENSAMBLE'
-        : 'COTIZACIÓN FORMAL · GRABADO LÁSER',
+        ? 'COTIZACIÓN FORMAL · IMPRESIÓN 3D · DESGLOSE POR PIEZA Y ENSAMBLE'
+        : is3DOrder
+          ? 'COTIZACIÓN FORMAL · IMPRESIÓN 3D PERSONALIZADA'
+          : 'COTIZACIÓN FORMAL · GRABADO LÁSER',
       padX + 136,
       78,
     )
@@ -1207,19 +1214,40 @@ export async function generateQuotePdfFile({
   const hasBank =
     includeBankDetails &&
     Boolean(business?.bankClabe || business?.bankHolder || business?.bankName)
-  const bottomBlockH = hasBank ? 410 : 280
-  ensureSpace(bottomBlockH + 140)
+  const leftW = Math.round(contentW * 0.57)
+  const gap = 28
+  const rightX = padX + leftW + gap
+  const rightW = contentW - leftW - gap
+
+  // Precalcular líneas y altura exacta de Observaciones + Términos y Condiciones (igual que en vista previa)
+  current.ctx.font = '600 17px Inter, sans-serif'
+  const obsLines = order.generalNotes
+    ? wrapTextLines(current.ctx, String(order.generalNotes).trim(), leftW - 44)
+    : []
+  current.ctx.font = '500 17px Inter, sans-serif'
+  const termBullets = [
+    termsNote,
+    `Comparte tu comprobante de transferencia indicando el folio ${order.folio}.`,
+    `Vigencia de esta cotización: ${validityDays} días naturales.`,
+  ].filter(Boolean)
+  const wrappedBullets = termBullets.map((bullet) =>
+    wrapTextLines(current.ctx, bullet, leftW - 64),
+  )
+  const totalBulletLines = wrappedBullets.reduce((acc, lines) => acc + lines.length, 0)
+
+  const obsSectionH = obsLines.length > 0 ? 32 + obsLines.length * 25 + 18 : 0
+  const termsSectionH = totalBulletLines > 0 ? 32 + totalBulletLines * 25 + (wrappedBullets.length - 1) * 6 : 0
+  const condH = 28 + obsSectionH + termsSectionH + 16
+  const bankH = hasBank ? 248 : 0
+  const leftTotalH = (hasBank ? bankH + 18 : 0) + condH
+  const bottomBlockH = Math.max(leftTotalH, 420)
+  ensureSpace(bottomBlockH + 128)
 
   {
     const { ctx } = current
-    const leftW = Math.round(contentW * 0.57)
-    const gap = 28
-    const rightX = padX + leftW + gap
-    const rightW = contentW - leftW - gap
     let leftY = y
 
     if (hasBank) {
-      const bankH = 248
       drawRoundedRect(ctx, padX, leftY, leftW, bankH, 16)
       ctx.fillStyle = '#ffffff'
       ctx.fill()
@@ -1300,30 +1328,53 @@ export async function generateQuotePdfFile({
       leftY += bankH + 18
     }
 
-    // Condiciones comerciales
-    const condLines = wrapTextLines(
-      ctx,
-      business?.footerNote ||
-        'Para iniciar producción se requiere 50% de anticipo y aprobación previa del diseño.',
-      leftW - 44,
-    )
-    const condH = 54 + condLines.length * 26
+    // Observaciones del pedido + Términos y condiciones (idéntico a la vista previa)
     drawRoundedRect(ctx, padX, leftY, leftW, condH, 14)
     ctx.fillStyle = '#f8fafc'
     ctx.fill()
     ctx.strokeStyle = '#e2e8f0'
+    ctx.lineWidth = 2
     ctx.stroke()
 
+    let boxCursorY = leftY + 30
     ctx.textAlign = 'left'
-    ctx.fillStyle = '#64748b'
-    ctx.font = '800 15px Inter, sans-serif'
-    ctx.fillText('CONDICIONES COMERCIALES', padX + 22, leftY + 30)
 
-    ctx.fillStyle = '#475569'
-    ctx.font = '500 17px Inter, sans-serif'
-    condLines.forEach((line, i) => {
-      ctx.fillText(line, padX + 22, leftY + 58 + i * 26)
-    })
+    if (obsLines.length > 0) {
+      ctx.fillStyle = '#64748b'
+      ctx.font = '800 15px Inter, sans-serif'
+      ctx.fillText('OBSERVACIONES DEL PEDIDO', padX + 22, boxCursorY)
+      boxCursorY += 28
+
+      ctx.fillStyle = '#0f172a'
+      ctx.font = '600 17px Inter, sans-serif'
+      obsLines.forEach((line) => {
+        ctx.fillText(line, padX + 22, boxCursorY)
+        boxCursorY += 25
+      })
+      boxCursorY += 16
+    }
+
+    if (wrappedBullets.length > 0) {
+      ctx.fillStyle = '#64748b'
+      ctx.font = '800 15px Inter, sans-serif'
+      ctx.fillText('TÉRMINOS Y CONDICIONES', padX + 22, boxCursorY)
+      boxCursorY += 28
+
+      ctx.fillStyle = '#475569'
+      ctx.font = '500 17px Inter, sans-serif'
+      wrappedBullets.forEach((lines) => {
+        lines.forEach((line, li) => {
+          if (li === 0) {
+            ctx.fillStyle = '#334155'
+            ctx.fillText('•', padX + 24, boxCursorY)
+            ctx.fillStyle = '#475569'
+          }
+          ctx.fillText(line, padX + 42, boxCursorY)
+          boxCursorY += 25
+        })
+        boxCursorY += 6
+      })
+    }
 
     // Columna derecha: Resumen Financiero
     const summaryLabels = getSummaryRowLabels(order.items)
@@ -1392,7 +1443,11 @@ export async function generateQuotePdfFile({
     ctx.textAlign = 'left'
     ctx.fillStyle = '#94a3b8'
     ctx.font = '800 15px Inter, sans-serif'
-    ctx.fillText('RESUMEN DE IMPORTES', rightX + 22, y + 32)
+    ctx.fillText(
+      breakdownOrder ? 'DESGLOSE FINANCIERO Y PRECIO NETO' : 'RESUMEN DE IMPORTES',
+      rightX + 22,
+      y + 32,
+    )
 
     rows.forEach((r, i) => {
       const ry = y + 72 + i * 38
