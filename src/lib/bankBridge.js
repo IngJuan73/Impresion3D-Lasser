@@ -116,16 +116,23 @@ export function buildBankBridgeUrl({ order, client, business }) {
   const depositPct = Number(business?.defaultDepositPercent) || 50
   const recordedDeposit = Number(order?.totals?.depositAmount || 0)
   const balanceDue = Number(order?.totals?.balanceDue ?? total)
+  const customRequested = Math.max(
+    0,
+    Number(order?.requestedDeposit ?? order?.totals?.requestedDeposit ?? 0),
+  )
   const suggestedDeposit =
     recordedDeposit > 0
       ? Math.max(0, balanceDue)
-      : Math.round(((total * depositPct) / 100) * 100) / 100
+      : customRequested > 0
+        ? Math.min(total, Math.round(customRequested * 100) / 100)
+        : Math.round(((total * depositPct) / 100) * 100) / 100
 
   const params = new URLSearchParams()
   params.set('pagar', '1')
   if (order?.folio) params.set('f', order.folio)
   if (total > 0) params.set('t', String(Number(total.toFixed(2))))
   if (suggestedDeposit > 0) params.set('a', String(Number(suggestedDeposit.toFixed(2))))
+  if (recordedDeposit === 0 && customRequested > 0) params.set('ca', '1')
   if (recordedDeposit > 0) params.set('d', String(Number(recordedDeposit.toFixed(2))))
   if (cleanClabe) params.set('c', cleanClabe)
   if (business?.bankName) params.set('b', business.bankName)
@@ -158,6 +165,7 @@ export function parseBankBridgeParams(params) {
   const folio = params.get('f') || params.get('folio') || ''
   const total = Number(params.get('t') || params.get('monto') || 0)
   const recordedDeposit = Number(params.get('d') || 0)
+  const isCustomAdvance = params.get('ca') === '1'
   const suggestedRaw = Number(params.get('a') || 0)
   const suggestedAmount =
     suggestedRaw > 0
@@ -180,6 +188,7 @@ export function parseBankBridgeParams(params) {
     folio,
     total,
     recordedDeposit,
+    isCustomAdvance,
     balanceDue,
     suggestedAmount,
     brand,

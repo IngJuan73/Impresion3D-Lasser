@@ -146,6 +146,9 @@ export default function LaserQuoteBuilder({
   )
   const [includeIva, setIncludeIva] = useState(editingOrder?.includeIva ?? false)
   const [depositAmount, setDepositAmount] = useState(editingOrder?.depositAmount ?? 0)
+  const [requestedDeposit, setRequestedDeposit] = useState(
+    editingOrder?.requestedDeposit ?? editingOrder?.totals?.requestedDeposit ?? '',
+  )
   const [draft, setDraft] = useState(() =>
     createBlankDraft(tumblers, engravingTypes, initialProposal360),
   )
@@ -283,6 +286,7 @@ export default function LaserQuoteBuilder({
         extraDiscountPercent,
         includeIva,
         depositAmount,
+        requestedDeposit: Number(requestedDeposit) || 0,
       }),
     [
       liveSummaryItems,
@@ -291,6 +295,7 @@ export default function LaserQuoteBuilder({
       extraDiscountPercent,
       includeIva,
       depositAmount,
+      requestedDeposit,
     ],
   )
 
@@ -459,6 +464,7 @@ export default function LaserQuoteBuilder({
       extraDiscountPercent,
       includeIva,
       depositAmount,
+      requestedDeposit: Number(requestedDeposit) || 0,
       paymentLink,
     })
 
@@ -471,6 +477,7 @@ export default function LaserQuoteBuilder({
       status,
       items: itemsList,
       paymentLink: paymentLink.trim(),
+      requestedDeposit: computedTotals.requestedDeposit || 0,
       applyVolumeDiscount,
       extraDiscountPercent: Number(extraDiscountPercent) || 0,
       includeIva,
@@ -1492,10 +1499,44 @@ export default function LaserQuoteBuilder({
               </span>
             </div>
 
-            {/* Anticipo y saldo */}
+            {/* Adelanto solicitado ($) para el PDF / Mercado Pago */}
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-amber-300">
+                  Adelanto a solicitar al cliente (MXN)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setRequestedDeposit('')}
+                  className="rounded-lg bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+                >
+                  Usar {business?.defaultDepositPercent || 50}%
+                </button>
+              </div>
+              <input
+                type="number"
+                min={0}
+                max={quoteTotals.total}
+                step="1"
+                value={requestedDeposit}
+                onChange={(e) => setRequestedDeposit(e.target.value)}
+                placeholder={`Automático ${business?.defaultDepositPercent || 50}% (${formatMXN(
+                  Math.round(
+                    ((quoteTotals.total * (Number(business?.defaultDepositPercent) || 50)) / 100) *
+                      100,
+                  ) / 100,
+                )})`}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+              />
+              <p className="text-[10px] text-slate-400">
+                Opcional: define un monto exacto en $ en vez del 50% para el PDF y Mercado Pago.
+              </p>
+            </div>
+
+            {/* Anticipo ya pagado y saldo */}
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-300">Anticipo (MXN)</label>
+                <label className="text-xs font-semibold text-slate-300">Anticipo ya pagado (MXN)</label>
                 <button
                   type="button"
                   onClick={handleSetHalfDeposit}

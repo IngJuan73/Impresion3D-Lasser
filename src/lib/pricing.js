@@ -132,6 +132,16 @@ export function calculateItemTotals(item) {
   }
 }
 
+export function getEffectiveRequestedDeposit(order, business) {
+  const total = Math.max(0, Number(order?.totals?.total || 0))
+  const custom = Math.max(0, Number(order?.requestedDeposit ?? order?.totals?.requestedDeposit ?? 0))
+  if (custom > 0 && total > 0) {
+    return Math.min(total, Math.round(custom * 100) / 100)
+  }
+  const pct = Number(business?.defaultDepositPercent) || 50
+  return Math.round(((total * pct) / 100) * 100) / 100
+}
+
 export function calculateQuoteTotals({
   items = [],
   applyVolumeDiscount = true,
@@ -139,6 +149,7 @@ export function calculateQuoteTotals({
   extraDiscountPercent = 0,
   includeIva = false,
   depositAmount = 0,
+  requestedDeposit = 0,
   projectMeta = null,
   paymentLink = '',
 }) {
@@ -194,6 +205,10 @@ export function calculateQuoteTotals({
   const balanceDue = Math.max(0, total - safeDeposit)
 
   const cleanPaymentLink = String(paymentLink || '').trim()
+  const safeRequestedDeposit =
+    Number(requestedDeposit) > 0
+      ? Math.min(total, Math.round(Number(requestedDeposit) * 100) / 100)
+      : 0
 
   return {
     totalUnits,
@@ -215,6 +230,7 @@ export function calculateQuoteTotals({
     total,
     depositAmount: safeDeposit,
     balanceDue,
+    ...(safeRequestedDeposit > 0 ? { requestedDeposit: safeRequestedDeposit } : {}),
     ...(projectMeta ? { projectMeta } : {}),
     ...(cleanPaymentLink ? { paymentLink: cleanPaymentLink } : {}),
   }
@@ -368,10 +384,22 @@ export function buildWhatsAppQuoteText(order, client, business) {
   const advisor = business?.preparedBy || 'Ing. Juan Pablo Barajas'
   const total = order.totals?.total || 0
   const depositPct = Number(business?.defaultDepositPercent) || 50
+  const customRequested = Math.max(
+    0,
+    Number(order?.requestedDeposit ?? order?.totals?.requestedDeposit ?? 0),
+  )
   const depositVal =
     order.totals?.depositAmount > 0
       ? order.totals.depositAmount
-      : Math.round((total * depositPct) / 100)
+      : customRequested > 0
+        ? Math.min(total, customRequested)
+        : Math.round((total * depositPct) / 100)
+  const depositCaption =
+    order.totals?.depositAmount > 0
+      ? `Anticipo pagado: *${formatMXN(depositVal)}*`
+      : customRequested > 0
+        ? `Anticipo solicitado: *${formatMXN(depositVal)}*`
+        : `Anticipo ${depositPct}%: *${formatMXN(depositVal)}*`
 
   if (isBreakdownOrder(order)) {
     const projectMeta = order.projectMeta || order.totals?.projectMeta || {}
@@ -406,11 +434,7 @@ export function buildWhatsAppQuoteText(order, client, business) {
       ...(Number(projectMeta.assemblyCost) > 0
         ? [`• ${projectMeta.assemblyLabel || 'Armado / Ensamble'}: ${formatMXN(projectMeta.assemblyCost)}`]
         : []),
-      `• *Precio Neto Total:* *${formatMXN(total)}*${
-        order.totals?.depositAmount > 0
-          ? ` (Anticipo: *${formatMXN(depositVal)}*)`
-          : ` (Anticipo ${depositPct}%: *${formatMXN(depositVal)}*)`
-      }`,
+      `• *Precio Neto Total:* *${formatMXN(total)}* (${depositCaption})`,
       ...(business?.showBankDetailsInQuote !== false && cleanClabe
         ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
         : []),
@@ -449,11 +473,7 @@ export function buildWhatsAppQuoteText(order, client, business) {
     '',
     `Te comparto en PDF tu cotización *${order.folio}* de *${brand}*:`,
     itemSummary,
-    `• Total: *${formatMXN(total)}*${
-      order.totals?.depositAmount > 0
-        ? ` (Anticipo: *${formatMXN(depositVal)}*)`
-        : ` (Anticipo ${depositPct}%: *${formatMXN(depositVal)}*)`
-    }`,
+    `• Total: *${formatMXN(total)}* (${depositCaption})`,
     ...(business?.showBankDetailsInQuote !== false && cleanClabe
       ? [`• CLABE ${business?.bankName || 'Scotiabank'}: \`\`\`${cleanClabe}\`\`\``]
       : []),

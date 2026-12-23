@@ -1589,19 +1589,33 @@ export async function generateQuotePdfFile({
 
     // Anticipo y saldo
     const depY = bandY + totalBandH
-    const suggestedDeposit =
-      order.totals.depositAmount > 0
-        ? order.totals.depositAmount
+    const hasRecordedDeposit = (order.totals.depositAmount || 0) > 0
+    const customRequested = Math.max(
+      0,
+      Number(order?.requestedDeposit ?? order?.totals?.requestedDeposit ?? 0),
+    )
+    const hasCustomAdvance = !hasRecordedDeposit && customRequested > 0
+    const suggestedDeposit = hasRecordedDeposit
+      ? order.totals.depositAmount
+      : hasCustomAdvance
+        ? Math.min(order.totals.total, customRequested)
         : Math.round((order.totals.total * (Number(business?.defaultDepositPercent) || 50)) / 100)
+    const remainingDisplay = hasRecordedDeposit
+      ? order.totals.balanceDue
+      : hasCustomAdvance
+        ? Math.max(0, Math.round((order.totals.total - suggestedDeposit) * 100) / 100)
+        : order.totals.balanceDue
     const isPaidOff = (order.totals.balanceDue || 0) <= 0
 
     ctx.textAlign = 'left'
     ctx.fillStyle = '#475569'
     ctx.font = '600 18px Inter, sans-serif'
     ctx.fillText(
-      order.totals.depositAmount > 0
+      hasRecordedDeposit
         ? 'Anticipo registrado'
-        : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`,
+        : hasCustomAdvance
+          ? 'Adelanto solicitado'
+          : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`,
       rightX + 22,
       depY + 34,
     )
@@ -1619,12 +1633,12 @@ export async function generateQuotePdfFile({
     ctx.textAlign = 'left'
     ctx.fillStyle = '#334155'
     ctx.font = '800 19px Inter, sans-serif'
-    ctx.fillText('Saldo al entregar', rightX + 22, depY + 80)
+    ctx.fillText(hasCustomAdvance ? 'Resto al entregar' : 'Saldo al entregar', rightX + 22, depY + 80)
     ctx.textAlign = 'right'
     ctx.fillStyle = isPaidOff ? '#047857' : '#b45309'
     ctx.font = '800 22px "JetBrains Mono", monospace'
     ctx.fillText(
-      isPaidOff ? 'Liquidado ($0.00)' : formatMXN(order.totals.balanceDue),
+      isPaidOff ? 'Liquidado ($0.00)' : formatMXN(remainingDisplay),
       rightX + rightW - 22,
       depY + 80,
     )

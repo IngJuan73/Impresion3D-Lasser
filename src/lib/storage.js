@@ -201,6 +201,7 @@ export function loadStore() {
           ...ord,
           projectMeta: ord.projectMeta || ord.totals?.projectMeta || null,
           paymentLink: ord.paymentLink || ord.totals?.paymentLink || '',
+          requestedDeposit: Number(ord.requestedDeposit ?? ord.totals?.requestedDeposit ?? 0) || 0,
           items: Array.isArray(ord.items)
             ? ord.items.map((it) => ({
                 ...it,

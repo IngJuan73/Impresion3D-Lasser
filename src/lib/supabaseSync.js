@@ -99,10 +99,12 @@ function mapRowToClient(row) {
 function mapOrderToRow(order) {
   const projectMeta = order.projectMeta || order.totals?.projectMeta || null
   const paymentLink = String(order.paymentLink || order.totals?.paymentLink || '').trim()
+  const requestedDeposit = Number(order.requestedDeposit ?? order.totals?.requestedDeposit ?? 0) || 0
   const totalsJson = {
     ...(order.totals || {}),
     ...(projectMeta ? { projectMeta } : {}),
     ...(paymentLink ? { paymentLink } : {}),
+    ...(requestedDeposit > 0 ? { requestedDeposit } : {}),
   }
 
   return {
@@ -145,6 +147,7 @@ function mapRowToOrder(row) {
     items,
     projectMeta: totals?.projectMeta || null,
     paymentLink: totals?.paymentLink || '',
+    requestedDeposit: Number(totals?.requestedDeposit || 0) || 0,
     applyVolumeDiscount: Boolean(row.apply_volume_discount),
     extraDiscountPercent: Number(row.extra_discount_percent || 0),
     includeIva: Boolean(row.include_iva),

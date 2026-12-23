@@ -277,7 +277,7 @@ export default function BankBridgeLanding({ params }) {
                       }`}
                     >
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-[#7dd3fc]">
-                        Anticipo (50%)
+                        {data.isCustomAdvance ? 'Adelanto / Anticipo' : 'Anticipo (50%)'}
                       </span>
                       <span className="mt-1 block font-display text-lg font-extrabold tabular-nums text-white sm:text-xl">
                         {formatMXN(data.suggestedAmount)}

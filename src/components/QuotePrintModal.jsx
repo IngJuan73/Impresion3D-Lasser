@@ -81,7 +81,13 @@ function formatDateLong(dateObj) {
   })
 }
 
-export default function QuotePrintModal({ order, client, business, onClose }) {
+export default function QuotePrintModal({
+  order,
+  client,
+  business,
+  onClose,
+  onUpdateRequestedDeposit,
+}) {
   const [copied, setCopied] = useState(false)
   const [copiedClabe, setCopiedClabe] = useState(false)
   const [copiedBridge, setCopiedBridge] = useState(false)
@@ -89,12 +95,44 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
   const [busyAction, setBusyAction] = useState('') // 'whatsapp' | 'pdf' | ''
   const [waHint, setWaHint] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState('')
+  const [customAdvanceInput, setCustomAdvanceInput] = useState(() => {
+    const existingReq = Number(order?.requestedDeposit ?? order?.totals?.requestedDeposit ?? 0)
+    return existingReq > 0 ? String(existingReq) : ''
+  })
+  const [advanceSavedToast, setAdvanceSavedToast] = useState(false)
+
+  useEffect(() => {
+    if (order) {
+      const existingReq = Number(order.requestedDeposit ?? order.totals?.requestedDeposit ?? 0)
+      setCustomAdvanceInput(existingReq > 0 ? String(existingReq) : '')
+      setAdvanceSavedToast(false)
+    }
+  }, [order?.id, order?.requestedDeposit, order?.totals?.requestedDeposit])
+
+  const parsedCustomAdvance = Math.max(0, Number(customAdvanceInput) || 0)
+  const clampedCustomAdvance =
+    order && parsedCustomAdvance > 0
+      ? Math.min(Number(order.totals?.total || 0), Math.round(parsedCustomAdvance * 100) / 100)
+      : 0
+
+  const effectiveOrder = order
+    ? {
+        ...order,
+        requestedDeposit: clampedCustomAdvance,
+        totals: {
+          ...(order.totals || {}),
+          ...(clampedCustomAdvance > 0
+            ? { requestedDeposit: clampedCustomAdvance }
+            : { requestedDeposit: 0 }),
+        },
+      }
+    : null
 
   const bankBridgeUrl =
-    order && isBankBridgeEnabled(business)
-      ? buildBankBridgeUrl({ order, client, business })
+    effectiveOrder && isBankBridgeEnabled(business)
+      ? buildBankBridgeUrl({ order: effectiveOrder, client, business })
       : ''
-  const effectiveCardUrl = order ? getEffectiveCardPaymentUrl(order, business) : ''
+  const effectiveCardUrl = effectiveOrder ? getEffectiveCardPaymentUrl(effectiveOrder, business) : ''
   const mpAutoEnabled = isMercadoPagoRuntimeEnabled()
   const hasCardPayment = Boolean(effectiveCardUrl || mpAutoEnabled)
 
@@ -145,10 +183,26 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
     ? splitBreakdownItems(order.items || [])
     : { pieces: [], accessories: [] }
   const summaryLabels = getSummaryRowLabels(order.items)
-  const suggestedDeposit =
-    order.totals.depositAmount > 0
-      ? order.totals.depositAmount
-      : Math.round((order.totals.total * (Number(business?.defaultDepositPercent) || 50)) / 100)
+  const defaultHalfDeposit = Math.round(
+    (order.totals.total * (Number(business?.defaultDepositPercent) || 50)) / 100,
+  )
+  const hasRecordedDeposit = (order.totals.depositAmount || 0) > 0
+  const hasCustomAdvance = !hasRecordedDeposit && clampedCustomAdvance > 0
+  const suggestedDeposit = hasRecordedDeposit
+    ? order.totals.depositAmount
+    : hasCustomAdvance
+      ? clampedCustomAdvance
+      : defaultHalfDeposit
+  const remainingAfterAdvance = hasRecordedDeposit
+    ? order.totals.balanceDue
+    : Math.max(0, Math.round((order.totals.total - suggestedDeposit) * 100) / 100)
+
+  const handleSaveCustomAdvance = () => {
+    if (!order || !onUpdateRequestedDeposit) return
+    onUpdateRequestedDeposit(order.id, clampedCustomAdvance)
+    setAdvanceSavedToast(true)
+    window.setTimeout(() => setAdvanceSavedToast(false), 2000)
+  }
 
   const handleCopyClabe = async () => {
     if (!business?.bankClabe) return
@@ -174,7 +228,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
   }
 
   const handleCopyWhatsApp = async () => {
-    const text = buildWhatsAppQuoteText(order, client, business)
+    const text = buildWhatsAppQuoteText(effectiveOrder, client, business)
     const ok = await copyTextToClipboard(text)
     if (ok) {
       setCopied(true)
@@ -189,7 +243,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
     setWaHint('')
     try {
       const res = await shareQuotePdfViaWhatsApp({
-        order,
+        order: effectiveOrder,
         client,
         business,
         includeBankDetails: includeBankInPdf,
@@ -213,7 +267,7 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
     setBusyAction('pdf')
     try {
       const pdfFile = await generateQuotePdfFile({
-        order,
+        order: effectiveOrder,
         client,
         business,
         includeBankDetails: includeBankInPdf,
@@ -321,6 +375,54 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
             >
               <X className="h-3.5 w-3.5" />
             </button>
+          </div>
+        )}
+
+        {/* Control rápido de Adelanto / Anticipo personalizado ($) para esta cotización */}
+        {!hasRecordedDeposit && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.07] pt-2.5 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="quote-custom-advance" className="font-semibold text-amber-300">
+                Adelanto a solicitar ($ MXN):
+              </label>
+              <input
+                id="quote-custom-advance"
+                type="number"
+                min={0}
+                max={order.totals.total}
+                step="1"
+                value={customAdvanceInput}
+                onChange={(e) => setCustomAdvanceInput(e.target.value)}
+                placeholder={`${defaultHalfDeposit} (50%)`}
+                className="w-32 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-xs font-bold text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCustomAdvanceInput('')}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:border-amber-400/40 hover:text-white"
+              >
+                Usar 50% ({formatMXN(defaultHalfDeposit)})
+              </button>
+              {onUpdateRequestedDeposit && (
+                <button
+                  type="button"
+                  onClick={handleSaveCustomAdvance}
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 border border-amber-400/40 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-500/30"
+                >
+                  {advanceSavedToast ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      Guardado
+                    </>
+                  ) : (
+                    'Guardar en pedido'
+                  )}
+                </button>
+              )}
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Actualiza el PDF, el QR y Mercado Pago al instante.
+            </span>
           </div>
         )}
 
@@ -1194,22 +1296,28 @@ export default function QuotePrintModal({ order, client, business, onClose }) {
               <div className="space-y-1.5 bg-slate-50 px-4 py-3 text-xs tabular-nums">
                 <div className="flex items-center justify-between text-slate-600">
                   <span>
-                    {order.totals.depositAmount > 0
+                    {hasRecordedDeposit
                       ? 'Anticipo registrado'
-                      : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`}
+                      : hasCustomAdvance
+                        ? 'Adelanto / Anticipo solicitado'
+                        : `Anticipo sugerido (${business?.defaultDepositPercent || 50}%)`}
                   </span>
                   <span className="font-bold text-slate-900">
                     {formatMXN(suggestedDeposit)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
-                  <span className="font-bold text-slate-700">Saldo al entregar</span>
+                  <span className="font-bold text-slate-700">
+                    {hasCustomAdvance ? 'Resto al entregar' : 'Saldo al entregar'}
+                  </span>
                   <span
                     className={`text-sm font-extrabold ${
                       isPaidOff ? 'text-emerald-700' : 'text-amber-700'
                     }`}
                   >
-                    {isPaidOff ? 'Liquidado ($0.00)' : formatMXN(order.totals.balanceDue)}
+                    {isPaidOff
+                      ? 'Liquidado ($0.00)'
+                      : formatMXN(hasCustomAdvance ? remainingAfterAdvance : order.totals.balanceDue)}
                   </span>
                 </div>
               </div>

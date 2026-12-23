@@ -497,6 +497,7 @@ function StudioApp({
     }))
     const projectMeta = order.projectMeta || order.totals?.projectMeta || null
     const paymentLink = order.paymentLink || order.totals?.paymentLink || ''
+    const requestedDeposit = Number(order.requestedDeposit ?? order.totals?.requestedDeposit ?? 0) || 0
     const totals = calculateQuoteTotals({
       items: duplicatedItems,
       applyVolumeDiscount: order.applyVolumeDiscount,
@@ -504,6 +505,7 @@ function StudioApp({
       extraDiscountPercent: order.extraDiscountPercent,
       includeIva: order.includeIva,
       depositAmount: 0,
+      requestedDeposit,
       projectMeta,
       paymentLink,
     })
@@ -516,6 +518,7 @@ function StudioApp({
       items: duplicatedItems,
       projectMeta,
       paymentLink,
+      requestedDeposit,
       depositAmount: 0,
       totals,
       createdAt: nowIso,
@@ -560,6 +563,8 @@ function StudioApp({
     if (targetOrder) {
       const projectMeta = targetOrder.projectMeta || targetOrder.totals?.projectMeta || null
       const paymentLink = targetOrder.paymentLink || targetOrder.totals?.paymentLink || ''
+      const requestedDeposit =
+        Number(targetOrder.requestedDeposit ?? targetOrder.totals?.requestedDeposit ?? 0) || 0
       const nextTotals = calculateQuoteTotals({
         items: targetOrder.items,
         applyVolumeDiscount: targetOrder.applyVolumeDiscount,
@@ -567,6 +572,7 @@ function StudioApp({
         extraDiscountPercent: targetOrder.extraDiscountPercent,
         includeIva: targetOrder.includeIva,
         depositAmount: newDepositAmount,
+        requestedDeposit,
         projectMeta,
         paymentLink,
       })
@@ -574,6 +580,7 @@ function StudioApp({
         ...targetOrder,
         projectMeta,
         paymentLink,
+        requestedDeposit,
         depositAmount: nextTotals.depositAmount,
         totals: nextTotals,
         updatedAt: new Date().toISOString(),
@@ -588,6 +595,43 @@ function StudioApp({
     }
     setPaymentModalOrderId('')
     showToast('Pago / anticipo actualizado.')
+  }
+
+  const handleUpdateRequestedDeposit = (orderId, newRequestedDeposit) => {
+    const targetOrder = store.orders.find((o) => o.id === orderId)
+    if (!targetOrder) return
+    const projectMeta = targetOrder.projectMeta || targetOrder.totals?.projectMeta || null
+    const paymentLink = targetOrder.paymentLink || targetOrder.totals?.paymentLink || ''
+    const cleanReq = Math.max(0, Number(newRequestedDeposit) || 0)
+    const nextTotals = calculateQuoteTotals({
+      items: targetOrder.items,
+      applyVolumeDiscount: targetOrder.applyVolumeDiscount,
+      volumeTiers: store.volumeTiers,
+      extraDiscountPercent: targetOrder.extraDiscountPercent,
+      includeIva: targetOrder.includeIva,
+      depositAmount: targetOrder.depositAmount || 0,
+      requestedDeposit: cleanReq,
+      projectMeta,
+      paymentLink,
+    })
+    const updatedOrder = {
+      ...targetOrder,
+      projectMeta,
+      paymentLink,
+      requestedDeposit: nextTotals.requestedDeposit || 0,
+      totals: nextTotals,
+      updatedAt: new Date().toISOString(),
+    }
+    setStore((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+    }))
+    runCloudSyncTask(() => upsertCloudOrder(updatedOrder))
+    showToast(
+      cleanReq > 0
+        ? `Adelanto solicitado guardado ($${cleanReq.toLocaleString('es-MX')}).`
+        : 'Adelanto restablecido al 50% por defecto.',
+    )
   }
 
   const handleDeleteOrder = (order) => {
@@ -1050,6 +1094,7 @@ function StudioApp({
         client={quoteModalClient}
         business={store.business}
         onClose={() => setQuoteModalOrderId('')}
+        onUpdateRequestedDeposit={handleUpdateRequestedDeposit}
       />
 
       <PaymentModal
