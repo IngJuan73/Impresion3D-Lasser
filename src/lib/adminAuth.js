@@ -6,7 +6,7 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000 // 24 horas
 // Permite sobrescribirse opcionalmente con VITE_ADMIN_AUTH_HASH en variables de entorno.
 const EXPECTED_AUTH_HASH = String(
   import.meta.env.VITE_ADMIN_AUTH_HASH ||
-    '5542dbee486f6d15d8d0a3a5118348a92c5bcf24b4722220585d47ca914e8cc6',
+    'f407d0b3dc51ac276c9a0269f79d8268f3794c819b90480cc713d38525dfeb96',
 )
   .trim()
   .toLowerCase()
